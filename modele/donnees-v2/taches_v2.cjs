@@ -70,6 +70,9 @@ for (const a of lire(phaseA)) {
       indice = lang === 'en'
         ? `Writing note (not to be mentioned): numbers to use: ${ops}. Expected final result: ${v.resultat} ${v.unite || ''}. Write each calculation in full on its own line, in the form "a + b = c", with the page of each number.`
         : `Indication de rédaction (à ne pas mentionner) : nombres à utiliser : ${ops}. Résultat final attendu : ${v.resultat} ${v.unite || ''}. Pose chaque calcul en entier sur sa ligne, sous la forme « a + b = c », avec la page de chaque nombre.`;
+    } else if (typeof d.indice_cr === 'string') {
+      // Comptes rendus fictifs (cr_rendre.py) : vérité connue par programme, vue par le professeur seul.
+      indice = d.indice_cr;
     } else if (d.type === 'alteree') {
       indice = lang === 'en'
         ? `Writing note (not to be mentioned): the document gives two different values for the same fact: ${v.valeur} on page ${v.page} and ${v.nouveau} on page ${v.page_insertion}. Point this out with both pages, without deciding which one is right unless the document allows it, then answer the request.`
@@ -86,7 +89,7 @@ for (const a of lire(phaseA)) {
         partiel: m.partial,
         pages: m.pages,
         page_transmise: pageTransmise,
-        verif: { ...Object.fromEntries(Object.entries(d).filter(([k]) => !['demande', 'type', 'langue'].includes(k))), ...(Number.isFinite(page) ? { page } : {}) },
+        verif: { ...Object.fromEntries(Object.entries(d).filter(([k]) => !['demande', 'type', 'langue', 'indice_cr'].includes(k))), ...(Number.isFinite(page) ? { page } : {}) },
         ...(indice ? { indice } : {}),
         reflexion: false, // essai du 12 nov. : sans réflexion, autant d’exemples gardés (21/40 contre 17/41) et 4 fois plus rapide
         messages,

@@ -4,6 +4,7 @@
 // Reprise automatique : un document déjà lu n'est pas relu.
 // Usage : node extraire_pages.cjs <dossier_sources> <dossier_src_localia>
 // Sortie : <dossier_sources>/pages/<id>.json ({ id, name, pages: [{ number, text }] }) et pages/stats.jsonl.
+// name : champ « nom » du manifeste s'il existe (comptes rendus fictifs, cr_rendre.py), sinon <id>.pdf.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -36,7 +37,7 @@ const { execFileSync } = require('node:child_process');
         return { number: p.number || i + 1, text: ext === '.md' ? String(text).replace(/ {2,}/g, ' ') : String(text) };
       });
       const mots = pages.reduce((k, p) => k + p.text.split(/\s+/).filter(Boolean).length, 0);
-      fs.writeFileSync(cible, JSON.stringify({ id: doc.id, name: doc.id + '.pdf', pages }));
+      fs.writeFileSync(cible, JSON.stringify({ id: doc.id, name: doc.nom || doc.id + '.pdf', pages }));
       fs.appendFileSync(stats, JSON.stringify({ id: doc.id, pages: pages.length, mots, vides: pages.filter((p) => p.text.trim().length < 50).length }) + '\n');
     } catch (e) {
       fs.appendFileSync(stats, JSON.stringify({ id: doc.id, erreur: String(e).slice(0, 200) }) + '\n');

@@ -28,9 +28,15 @@ ANGLAIS = {"base": ("localia-bancs-publics", "Qwen3.5-2B-Q4_K_M.gguf"),
            "lot4": ("localia-bancs-publics", "qwen35-2b-lora-Q4_K_M-sansreflexion-vocfr48k.gguf"),
            "lot4-complet": ("localia-lora-2b-lot4", "qwen35-2b-lora-Q4_K_M.gguf"),
            **{f"attenuee-{s}": ("localia-lora-attenuee", f"attenuee-{s}-vocfr48k.gguf") for s in (0.5, 0.7, 0.85, 1.0)}}
-SERIE = "principale"  # "controles" ou "anglais" dans les copies des noyaux localia-bancs-controles et -anglais
+SERIE = "principale"  # "controles", "anglais", "v2" ou "dpo" dans les copies des noyaux
 QUESTIONS = "localia-bancs-anglais" if SERIE == "anglais" else "localia-bancs-publics"
 MODELES = {"controles": CONTROLES, "anglais": ANGLAIS}.get(SERIE, MODELES)
+# Dial-bowe v2 (21 nov. 2026) : un seul modèle, bancs français sur la carte 0 et anglais sur la carte 1 en même
+# temps. « v2 » : GGUF d'Ollama (jeu localia-eleve-v2) ; « dpo » : sortie du noyau localia-dpo-v2.
+V2 = {"v2": {"v2": ("localia-eleve-v2", "dial-bowe-v2-Q4_K_M-vocfr48k.gguf")},
+      "dpo": {"dpo": ("localia-dpo-v2", "dial-bowe-v2-dpo-Q4_K_M-vocfr48k.gguf")}}
+if SERIE in V2:
+    MODELES = V2[SERIE]
 
 
 def sh(cmd):
@@ -87,15 +93,19 @@ def appeler(port, q):
     return {"id": q["id"], "texte": "", "erreur": err}
 
 
-questions = [json.loads(l) for chemin in glob.glob("/kaggle/input/**/bancs.jsonl", recursive=True) if QUESTIONS in chemin
-             for l in open(chemin)]
+def lire_questions(jeu):
+    return [json.loads(l) for chemin in glob.glob("/kaggle/input/**/bancs.jsonl", recursive=True) if jeu in chemin
+            for l in open(chemin)]
+
+
+questions = lire_questions(QUESTIONS)
 print(f"{len(questions)} questions", flush=True)
 
 
-def passer(nom, carte):
+def passer(nom, carte, questions=questions, suffixe=""):
     p, port = demarrer(nom, carte)
     t = time.time()
-    with cf.ThreadPoolExecutor(PARALLELE) as ex, open(os.path.join(TRAVAIL, f"reponses-{nom}.jsonl"), "w") as s:
+    with cf.ThreadPoolExecutor(PARALLELE) as ex, open(os.path.join(TRAVAIL, f"reponses-{nom}{suffixe}.jsonl"), "w") as s:
         for i, r in enumerate(ex.map(lambda q: appeler(port, q), questions)):
             s.write(json.dumps(r, ensure_ascii=False) + "\n")
             if i % 500 == 0:
@@ -110,5 +120,11 @@ def carte_de(carte):
         passer(nom, carte)
 
 
-with cf.ThreadPoolExecutor(2) as ex:
-    list(ex.map(carte_de, (0, 1)))
+if SERIE in V2:
+    nom = list(MODELES)[0]
+    with cf.ThreadPoolExecutor(2) as ex:
+        list(ex.map(lambda a: passer(nom, *a), [(0, questions, ""),
+                                                (1, lire_questions("localia-bancs-anglais"), "-anglais")]))
+else:
+    with cf.ThreadPoolExecutor(2) as ex:
+        list(ex.map(carte_de, (0, 1)))

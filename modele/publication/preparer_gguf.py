@@ -13,7 +13,9 @@ L'empreinte SHA-256 de la copie est ajoutée à SHA256SUMS dans le dossier de so
 
 Usage (depuis ~/localia-labo) :
   modele-compact/env-entrainement/bin/python -I ~/localia-public/modele/publication/preparer_gguf.py \
-      SOURCE.gguf Q4_K_M DOSSIER_DE_SORTIE [--remplacer-gabarit]
+      SOURCE.gguf Q4_K_M DOSSIER_DE_SORTIE [--remplacer-gabarit] [--nom NOM]
+--nom : nom écrit dans general.name et dans le nom du fichier (par défaut Dial-bowe-GN-224-2B ; la v2 en
+développement : Dial-bowe-GN-224-2B-v2). Le gabarit reste celui du dossier Dial-bowe-GN-224-2B.
 """
 import hashlib
 import sys
@@ -54,11 +56,17 @@ def main() -> None:
     args = sys.argv[1:]
     remplacer = "--remplacer-gabarit" in args
     args = [a for a in args if a != "--remplacer-gabarit"]
+    nom = NOM
+    if "--nom" in args:
+        i = args.index("--nom")
+        nom = args[i + 1]
+        del args[i:i + 2]
+    ATTENDU["general.name"] = nom
     if len(args) != 3:
         sys.exit(__doc__)
     source, quant, sortie = Path(args[0]), args[1], Path(args[2])
     sortie.mkdir(parents=True, exist_ok=True)
-    cible = sortie / f"{NOM}-{quant}.gguf"
+    cible = sortie / f"{nom}-{quant}.gguf"
     if cible.exists():
         sys.exit(f"{cible} existe déjà : rien n'est écrasé.")
 
@@ -68,7 +76,7 @@ def main() -> None:
     arch = lire(r, "general.architecture")
 
     nouveau = {
-        "general.name": MetadataDetails(S, NOM),
+        "general.name": MetadataDetails(S, nom),
         "general.size_label": MetadataDetails(S, taille(r)),
         "general.base_model.0.name": MetadataDetails(S, ATTENDU["general.base_model.0.name"]),
         "general.base_model.0.repo_url": MetadataDetails(S, ATTENDU["general.base_model.0.repo_url"]),

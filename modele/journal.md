@@ -1067,3 +1067,109 @@ incohérences (236 pour 400), consignes (20 % gardées). Quota Kaggle de la sema
   données Kaggle `localia-donnees-v2d-a` et `-b`. Fiches : 450 de documents anciens, 213 de documents nouveaux
   (composition complète de l'étape 1), 431 de calcul (1 724 calculs, 431 reprises), 240 web (720 demandes).
 - **[supposé]** GPU : environ 5 h pour la phase A et environ 14 h pour la phase B, soit environ 20 h au total.
+
+## 14 novembre 2026 : complément, schémas Mermaid, documents raccourcis (accord de l'auteur)
+
+- Complément : la première chaîne n'a produit que les tâches web (527 exemples), car les fiches documents et
+  calcul portaient le même préfixe « c- ». Corrigé (tâches calcul en « k- », phase A repartagée) et relancé
+  (`reprise_complement.sh`, commit 2ee63f4).
+- Quota Kaggle lu par l'auteur : **30 h par semaine** (et non 27).
+- Environ 250 exemples de schémas en Mermaid ajoutés (organigrammes, étapes, séquences, cycles, schémas-blocs,
+  états, 8 circuits de base ; `mermaid_kaggle.py`, `verifier_mermaid.cjs`, commit a8ed8e9).
+- **[mesuré]** 1 676 exemples sur 4 969 dépassaient 8 192 jetons (contexte 16 384 de Localia). Avec l'accord de
+  l'auteur, les documents longs sont **raccourcis** (`raccourcir_8k.py` : pages citées et extraits pertinents
+  gardés, pages et nombres contrôlés) plutôt qu'écartés. Lot final : 5 535 exemples, 25,1 M jetons.
+
+## 15 novembre 2026 : étape 3, SFT v2
+
+- Deux sessions Kaggle (2 T4) : 0 h 03 → 3 h 36 (pas 219/692), puis 12 h 03 → 21 h 07 (`DEBUT=2`).
+- **[mesuré]** 692 pas, 5 535 exemples, aucun écarté ; perte environ 0,52 au début, 0,39 à 0,43 à la fin.
+- Sortie : adaptateur LoRA, F16 (gardée), Q8_0, Q5_K_M, Q4_K_M vocfr48k ; empreintes vérifiées. Gabarit sans
+  réflexion posé par `preparer_gguf.py --nom Dial-bowe-GN-224-2B-v2`. Installé dans Ollama (`dial-bowe-v2`).
+- Bancs publics de l'étape 3 reportés au sam. 21 nov. (quota épuisé), décision de l'auteur.
+
+## 16 novembre 2026 : étape 4, développement
+
+Résultats **[mesuré]**, sur le Mac (Ollama, température 0) :
+
+| Mesure | base élaguée | v1 | v2 |
+|---|---|---|---|
+| G (90 demandes globales) : note | 0,617 | 0,622 | **0,850** |
+| G : refus à tort | 31 (34 %) | 28 (31 %) | **9 (10 %)** |
+| dev (S_doc auto) | 0,863 | 0,847 | **0,911** |
+| dev2 (S_doc auto) | 0,742 | 0,782 | **0,818** |
+| Séries métiers 133 q, aveugle (/5) | 2,97 | 2,62 | 2,86 |
+| Séries métiers avec consigne « pays » (/5) | 2,91 | 2,77 | **3,12** |
+
+- Règle de l'étape 4 (refus sur G > 10 %) : **non déclenchée, mais à la limite**. Refus : G-036, 039, 046, 058,
+  061, 072, 073, 074, 086 (6 en français, 3 en anglais). Cible finale sur G-test : ≤ 5 %.
+- Séries métiers sans consigne pays : v2 − base −0,11 [−0,36 ; +0,16] ; v2 − v1 +0,25 [−0,04 ; +0,53].
+  Avec consigne pays : v2 − base +0,21 [−0,07 ; +0,50] ; v2 − v1 +0,35 [+0,13 ; +0,59]. Le bruit d'une passe à
+  l'autre est d'environ 0,15 à 0,2 (v1 : 2,79 le 9 nov., 2,62 le 16) : aucun écart avec la base n'est démontré.
+- v2 gagne en incohérences, administration, enseignement, santé ; perd en synthèse (2,20 contre 3,00), recherche,
+  cybersécurité, juridique, calcul, honnêteté. Inventions « guinéennes » vues (loi guinéenne citée sans raison,
+  « Abidjan capitale de la Guinée », GNF lu « Guinée forestière »).
+- Faiblesse nette sur dev/dev2 : **qualité du français** (dev 0,86 contre 1,00 pour la base ; dev2 0,58 contre
+  0,75 pour la v1). Cibles de l'étape 5 (DPO) : refus des demandes globales, qualité du français, synthèse.
+- S2 et G-test **non ouverts** (étape 6 seulement).
+
+## 19 novembre 2026 : comptes rendus d'analyses fictifs (accord de l'auteur)
+
+- **Constat [mesuré, 2 cas réels lus par l'auteur dans Localia, non repris ici]** : la v2 recopie bien les valeurs,
+  mais classe mal les résultats. Les 4 résultats sous la norme sont soit dits « dans les valeurs physiologiques »,
+  soit non signalés. Elle donne aussi des synthèses rassurantes à tort (« tous négatifs »), confond normes et
+  résultats (normes par phase du cycle) ou le résultat antérieur avec celui du jour, prend un examen refusé pour un
+  examen non remboursé, oublie des résultats en attente, invente des interprétations (« Candida non pathogène »,
+  « Thyroïdine-Soluble ») et boucle en fin de réponse.
+- **Chaîne écrite** (`donnees-v2/`) :
+  - `cr_fiches.py` : 300 comptes rendus tirés par programme, 814 demandes, 512 résultats hors norme, 54 comptes
+    rendus normaux, 54 en anglais. Statuts connus par programme. Graine 20261119, fichier
+    `~/localia-labo/modele-compact/donnees-v2/cr/fiches-cr.jsonl`, SHA-256 `ca0dfbc19bc56264…`.
+  - `professeur_v2_kaggle.py` (`consigne_a_cr`) : le professeur écrit toutes les phrases.
+  - `cr_rendre.py` : contrôle de la phase A, mise en PDF par Chrome, lecture par Localia, vérité et indication
+    pour la phase B.
+  - `taches_v2.cjs` : branche `indice_cr`.
+  - `verifier_cr.py`, `cr_reponses_ollama.py`, `cr_paires.py` et `chaine_cr.sh` (non lancée).
+- **Essais** :
+  - Une phase A simulée a été passée dans la chaîne : le texte lu par Localia a les mêmes défauts que le vrai
+    compte rendu (valeur séparée du nom).
+  - `verifier_cr.py` retrouve sur la vraie réponse du cas 1 les erreurs relevées à la main : vitamine D dite
+    normale, folates non signalés, synthèse rassurante, examens en attente et refusé, « le patient ».
+  - Sur 7 tâches d'essai, la v2 boucle une fois. Elle invente une « incohérence » de conversion
+    (146,9 nmol/L = 58,8 ng/mL est juste) et place 146,9 / 75-150 et 260 / 30-400 « à la limite inférieure ».
+
+## 20 novembre 2026 : DPO, script d'entraînement et paires hors comptes rendus
+
+- Accord de l'auteur (« oui tu peux aussi t'en occuper ») : en plus des comptes rendus, paires pour les refus sur
+  les demandes globales et pour la qualité du français. Dans dev et dev2, « qualite_fr » est une tâche de
+  **correction** (« Corrige la faute dans « … » »), pas le français des réponses en général.
+- `donnees-v2/dpo_v2_entrainement.py` (+ `dpo_v2_kaggle.py`) : base + adaptateur SFT v2 fusionnés (= référence,
+  LoRA désactivée), nouvelle LoRA r 16 sans dropout ; β 0,1, lr 5e-6, 1 époque, 8 paires par pas ; log-vraisemblances
+  **moyennes par jeton** (normalisées par la longueur) ; référence calculée une fois au début ; une seule séquence
+  à la fois en mémoire (gradient de la DPO décomposé : poids σ(−Δ) calculé d'abord, puis deux rétropropagations) ;
+  réponse rejetée coupée sans jeton de fin. Modes essai (paliers 4k, 6k, 8k ; 4 pas ; reprise) et dpo ; puis fusion
+  base + SFT + DPO et GGUF comme pour le SFT.
+- **[mesuré]** Sur le Mac, modèle miniature de même architecture (4 couches, poids aléatoires, 2 processus gloo) :
+  la chaîne tourne, perte initiale ln 2, marge qui croît, reprise relue. Gradient décomposé = gradient de la perte
+  jointe (écart relatif 0,0). Les poids du vrai 2B ne sont pas sur le Mac.
+- **[supposé]** Avec des log-vraisemblances moyennes par jeton, les marges sont petites et β = 0,1 laisse σ(−Δ)
+  près de 0,5 : le frein vers la référence agit peu. À regarder dans l'essai de 100 paires (marge, précision) avant
+  la DPO complète ; un β plus grand est possible.
+- **[mesuré]** Seuls 13 documents décontaminés n'ont pas servi au SFT : les demandes vagues portent donc sur des
+  documents du SFT, avec de nouvelles demandes.
+- **[mesuré]** La v2 dans Ollama sur ce Mac (processeur seul) : environ 3 min par demande globale sur un document
+  long (2 essais, 179 et 197 s). Les réponses de la v2 pour ces paires sont donc faites sur Kaggle (mode « élève » de
+  `professeur_v2_kaggle.py` : le GGUF d'Ollama, top_k 20, top_p 0,95, température 0,6, 1 500 jetons).
+- Fichiers (`~/localia-labo/modele-compact/donnees-v2/dpo2/`) : `fiches-vagues.jsonl` (400 documents, 800 demandes,
+  497 FR et 303 EN) ; `fiches-fautes.jsonl` (400 phrases : pluriel 124, infinitif 56, « à » 55, accord 36,
+  « est » 27, participe 19, « où » 2, sans faute 81).
+- `professeur_v2_kaggle.py` : demandes vagues (fiche « vagues »), consigne de correction (fiche « fautes »), mode
+  élève. Pour les fiches existantes (comptes rendus compris), les consignes sont inchangées (vérifié).
+- `chaine_dpo2.sh` lancée à 12 h 37 : elle attend la fin de la phase B des comptes rendus, puis phase A, tâches,
+  phase B, réponses de la v2, `verifier_dpo2.py`, `cr_paires.py`. **[supposé]** GPU : environ 7 h.
+- 14 h 05 : décision de l'auteur : **tout faire cette semaine** (publication de la version finale sur Hugging Face
+  ensuite, puis communication sur les deux modèles et Localia). `eval/bancs/bancs_kaggle.py` : séries « v2 » et
+  « dpo » (un modèle, bancs français et anglais sur une carte chacun). `chaine_finale.sh` lancée : bancs de la v2
+  dès que la v2 a répondu sur Kaggle ; puis paires (comptes rendus + dpo2), essai de la DPO (100 paires), DPO
+  complète, fusion et GGUF, bancs du modèle DPO. État `resultats/dpo-v2/ETAT`. **[supposé]** GPU de la semaine :
+  comptes rendus ~6 h, dpo2 ~7 h, bancs ~2 × 1 h, essai ~0,5 h, DPO + fusion ~4-5 h, soit ~21 h sur 30.

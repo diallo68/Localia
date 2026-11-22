@@ -54,6 +54,23 @@ sh(f"chmod +x {os.path.dirname(serveur)}/*")
 os.environ["LD_LIBRARY_PATH"] = os.path.dirname(serveur) + ":" + os.environ.get("LD_LIBRARY_PATH", "")
 
 
+def manquantes(binaire):
+    r = subprocess.run(["ldd", binaire], capture_output=True, text=True, env=os.environ)
+    return [l.split()[0] for l in r.stdout.splitlines() if "not found" in l]
+
+
+# 21 nov. 2026 : libcudart.so.12 absente de l'image Kaggle → bancs v2 et dpo sans aucune réponse. Même recours que
+# professeur_v2_kaggle.py : bibliothèques CUDA 12 installées par pip.
+if manquantes(serveur):
+    print("bibliothèques manquantes :", manquantes(serveur), flush=True)
+    subprocess.run("pip install -q nvidia-cuda-runtime-cu12 nvidia-cublas-cu12", shell=True)
+    libs = glob.glob("/usr/local/lib/python3*/dist-packages/nvidia/*/lib") + glob.glob(
+        "/usr/lib/python3*/dist-packages/nvidia/*/lib")
+    os.environ["LD_LIBRARY_PATH"] = ":".join(libs) + ":" + os.environ["LD_LIBRARY_PATH"]
+    if manquantes(serveur):
+        raise SystemExit(f"llama-server inutilisable, bibliothèques manquantes : {manquantes(serveur)}")
+
+
 def demarrer(nom, carte):
     morceau, fichier = MODELES[nom]
     chemin = [c for c in glob.glob(f"/kaggle/input/**/{fichier}", recursive=True) if morceau in c][0]
@@ -71,6 +88,8 @@ def demarrer(nom, carte):
         except Exception:
             pass
         time.sleep(2)
+    else:
+        raise SystemExit(f"serveur {nom} pas prêt après {time.time() - t0:.0f} s (voir serveur-{nom}.log)")
     print(f"serveur {nom} ({chemin}) prêt sur la carte {carte} après {time.time() - t0:.0f} s", flush=True)
     return p, port
 

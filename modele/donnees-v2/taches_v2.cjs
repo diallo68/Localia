@@ -48,6 +48,8 @@ for (const a of lire(phaseA)) {
     bilan.demandes++;
     const lang = d.langue === 'en' ? 'en' : 'fr';
     const systeme = lang === 'en' ? r.consigne_systeme_en : r.consigne_systeme_fr;
+    // Le professeur écrit parfois la demande sous une autre clé (21 nov. : 308 / 800 sous « contenu », « question », « content »).
+    if (typeof d.demande !== 'string') d.demande = [d.contenu, d.question, d.content].find((v) => typeof v === 'string');
     if (typeof d.demande !== 'string' || d.demande.trim().length < 2) return rejet('demande vide');
     if (typeof systeme !== 'string' || systeme.length < 40 || /json/i.test(systeme)) return rejet('consigne système absente ou JSON');
     if (/json/i.test(d.demande)) return rejet('demande qui parle de JSON');

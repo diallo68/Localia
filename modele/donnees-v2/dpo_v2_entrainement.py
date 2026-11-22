@@ -37,7 +37,7 @@ import torch.nn.functional as F
 from peft import LoraConfig, PeftModel, get_peft_model, get_peft_model_state_dict, set_peft_model_state_dict
 from transformers import AutoModelForImageTextToText, AutoTokenizer
 
-EPOQUES, LOT, RANG = 1, 8, 16
+LOT, RANG = 8, 16
 SAUVEGARDE = 20
 PALIER = 256
 CIBLES = r".*language_model.*\.(q_proj|k_proj|v_proj|o_proj|in_proj_qkv|in_proj_z|out_proj|gate_proj|up_proj|down_proj)$"
@@ -52,10 +52,14 @@ ap.add_argument("--cpu", action="store_true")
 ap.add_argument("--longueur-max", type=int, default=8192)
 ap.add_argument("--beta", type=float, default=0.1)
 ap.add_argument("--lr", type=float, default=5e-6)
+ap.add_argument("--epoques", type=int, default=1)
+ap.add_argument("--seuil-mi", type=float, default=0.0,
+                help="arrêt à mi-parcours si la perte moyenne des 5 derniers pas dépasse ce seuil (0 : jamais)")
 ap.add_argument("--limite", type=int, default=0, help="nombre de paires au plus (0 : toutes)")
 ap.add_argument("--heures-max", type=float, default=11.0)
 ap.add_argument("--reprise", default="")
 a = ap.parse_args()
+EPOQUES = a.epoques
 
 dist.init_process_group("gloo" if a.cpu else "nccl")
 RG, NB = dist.get_rank(), dist.get_world_size()
@@ -242,7 +246,12 @@ def charger(chemin):
     return etat["k"], etat["pas"]
 
 
-groupes = [ordre[k:k + LOT] for k in range(0, len(ordre), LOT)]
+# Une liste de groupes par époque, ordre remélangé à chaque époque (graine fixe) ; pas_total en tient compte.
+groupes = []
+for e in range(EPOQUES):
+    o = ordre[:] if e == 0 else random.Random(100 + e).sample(ordre, len(ordre))
+    groupes += [o[k:k + LOT] for k in range(0, len(o), LOT)]
+pas_total = len(groupes)
 reprise = os.path.join(a.sortie, "reprise.pt")
 
 if a.mode == "essai":
@@ -306,6 +315,7 @@ if a.reprise and os.path.exists(a.reprise):
     dire(f"reprise au pas {pas} (paire {k_debut})")
 journal = open(os.path.join(a.sortie, "entrainement.log"), "a") if RG == 0 else None
 t0 = time.time()
+pertes_recentes = []
 for g_num, g in enumerate(groupes):
     if (g_num + 1) * LOT <= k_debut:
         continue
@@ -324,12 +334,19 @@ for g_num, g in enumerate(groupes):
     fin_session = time.time() - T0 > a.heures_max * 3600
     if pas % SAUVEGARDE == 0 or fin_session or pas == pas_total:
         sauver(reprise, (g_num + 1) * LOT, pas)
+    pertes_recentes = (pertes_recentes + [r["perte"]])[-5:]
+    if a.seuil_mi and pas == pas_total // 2 and sum(pertes_recentes) / len(pertes_recentes) > a.seuil_mi:
+        dire(f"ARRÊT à mi-parcours : perte moyenne {sum(pertes_recentes) / len(pertes_recentes):.4f} > {a.seuil_mi}")
+        if RG == 0:
+            json.dump({"pas": pas, "pertes": pertes_recentes, "seuil": a.seuil_mi},
+                      open(os.path.join(a.sortie, "arret.json"), "w"))
+        break
     if fin_session and pas < pas_total:
         dire(f"INCOMPLET : arrêt avant la limite de session, au pas {pas}/{pas_total}")
         break
 if pas == pas_total and RG == 0:
     modele.save_pretrained(os.path.join(a.sortie, "adaptateur-dpo"))
     json.dump({"pas": pas, "pas_total": pas_total, "paires": len(ordre), "jetons": jetons, "écartés": ecartes,
-               "beta": a.beta, "lr": a.lr}, open(os.path.join(a.sortie, "fini.json"), "w"), ensure_ascii=False)
+               "beta": a.beta, "lr": a.lr, "époques": EPOQUES}, open(os.path.join(a.sortie, "fini.json"), "w"), ensure_ascii=False)
     dire("FIN de la DPO")
 dist.destroy_process_group()

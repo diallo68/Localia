@@ -17,6 +17,7 @@ HEURES_MAX = 11.0
 # 22 nov. 2026 : 1re DPO (β 0,1, lr 5e-6, 1 époque) quasi nulle (perte 0,6931 → 0,6909) ; avec la log-vraisemblance
 # moyenne par jeton, il faut un β de l'ordre de SimPO. Arrêt si la perte n'est pas sous SEUIL_MI à mi-parcours.
 BETA, LR, EPOQUES, SEUIL_MI = 2.0, 5e-5, 2, 0.65
+ALPHA_SFT = 0.0  # 3e DPO : terme SFT sur la préférée (la 2e a fait baisser sa vraisemblance de ~2 nats/jeton)
 TRAVAIL = "/kaggle/working"
 TMP = "/kaggle/tmp" if os.path.isdir("/kaggle/tmp") else "/tmp"
 LLAMA_TAG = "v0.7.0"
@@ -47,7 +48,7 @@ reprise = entree("reprise.pt") or ""
 commande = (f"torchrun --standalone --nproc_per_node {cartes} {entree('dpo_v2_entrainement.py')} "
             f"--base {base_dir} --sft {sft} --paires {entree('paires.jsonl')} --sortie {TRAVAIL} --mode {MODE} "
             f"--limite {LIMITE} --reprise '{reprise}' --heures-max {HEURES_MAX} "
-            f"--beta {BETA} --lr {LR} --epoques {EPOQUES} --seuil-mi {SEUIL_MI}")
+            f"--beta {BETA} --lr {LR} --epoques {EPOQUES} --seuil-mi {SEUIL_MI} --alpha-sft {ALPHA_SFT}")
 r = subprocess.run(commande, shell=True)
 print("torchrun :", r.returncode, flush=True)
 if MODE == "essai":

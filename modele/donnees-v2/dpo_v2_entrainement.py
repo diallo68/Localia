@@ -52,6 +52,8 @@ ap.add_argument("--cpu", action="store_true")
 ap.add_argument("--longueur-max", type=int, default=8192)
 ap.add_argument("--beta", type=float, default=0.1)
 ap.add_argument("--lr", type=float, default=5e-6)
+ap.add_argument("--alpha-sft", type=float, default=0.0,
+                help="poids du terme SFT (−log-vraisemblance moyenne de la préférée), à la RPO (0 : DPO pure)")
 ap.add_argument("--epoques", type=int, default=1)
 ap.add_argument("--seuil-mi", type=float, default=0.0,
                 help="arrêt à mi-parcours si la perte moyenne des 5 derniers pas dépasse ce seuil (0 : jamais)")
@@ -188,7 +190,7 @@ def paire(i, n_groupe):
     lp = logvrais(ip, n)
     delta = a.beta * ((lp.item() - rp) - (lr0 - rr))
     w = torch.sigmoid(torch.tensor(-delta)).item()
-    scaler.scale(-a.beta * w * lp / n_groupe).backward()
+    scaler.scale(-(a.beta * w + a.alpha_sft) * lp / n_groupe).backward()
     del lp
     lr1 = logvrais(ir, n)
     scaler.scale(a.beta * w * lr1 / n_groupe).backward()
@@ -347,6 +349,6 @@ for g_num, g in enumerate(groupes):
 if pas == pas_total and RG == 0:
     modele.save_pretrained(os.path.join(a.sortie, "adaptateur-dpo"))
     json.dump({"pas": pas, "pas_total": pas_total, "paires": len(ordre), "jetons": jetons, "écartés": ecartes,
-               "beta": a.beta, "lr": a.lr, "époques": EPOQUES}, open(os.path.join(a.sortie, "fini.json"), "w"), ensure_ascii=False)
+               "beta": a.beta, "lr": a.lr, "époques": EPOQUES, "alpha_sft": a.alpha_sft}, open(os.path.join(a.sortie, "fini.json"), "w"), ensure_ascii=False)
     dire("FIN de la DPO")
 dist.destroy_process_group()

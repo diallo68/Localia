@@ -34,7 +34,8 @@ MODELES = {"controles": CONTROLES, "anglais": ANGLAIS}.get(SERIE, MODELES)
 # Dial-bowe v2 (21 nov. 2026) : un seul modèle, bancs français sur la carte 0 et anglais sur la carte 1 en même
 # temps. « v2 » : GGUF d'Ollama (jeu localia-eleve-v2) ; « dpo » : sortie du noyau localia-dpo-v2.
 V2 = {"v2": {"v2": ("localia-eleve-v2", "dial-bowe-v2-Q4_K_M-vocfr48k.gguf")},
-      "dpo": {"dpo": ("localia-dpo-v2", "dial-bowe-v2-dpo-Q4_K_M-vocfr48k.gguf")}}
+      "dpo": {"dpo": ("localia-dpo-v2", "dial-bowe-v2-dpo-Q4_K_M-vocfr48k.gguf")},
+      "dpo3": {"dpo3": ("localia-dpo-v2c", "dial-bowe-v2-dpo-Q4_K_M-vocfr48k.gguf")}}  # 3e DPO (22 nov.)
 if SERIE in V2:
     MODELES = V2[SERIE]
 

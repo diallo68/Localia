@@ -416,12 +416,7 @@ body:not([data-view='home']):not([data-view='chat']) header h1 {
   border-color: var(--accent);
   background: var(--surface);
 }
-.home-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: var(--space-5);
-  align-items: start;
-}
+
 .home-card {
   border: 1px solid var(--line);
   border-radius: var(--radius-xl);
@@ -473,11 +468,6 @@ body:not([data-view='home']):not([data-view='chat']) header h1 {
 }
 #home-advice .advice-card {
   border-radius: var(--radius-xl);
-}
-@media (max-width: 1000px) {
-  .home-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* ——— Conversation : actions des réponses en icônes ——— */

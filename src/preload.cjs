@@ -80,6 +80,7 @@ contextBridge.exposeInMainWorld('localia', {
   agentJournal: () => invoke('agent-journal'),
   agentJournalClear: () => invoke('agent-journal-clear'),
   agentShortcut: () => invoke('agent-shortcut'),
+  agentShortcuts: () => invoke('agent-shortcuts'),
   filesJournal: () => invoke('files-journal'),
   filesUndo: (id) => invoke('files-undo', id),
   encryptionStatus: () => invoke('encryption-status'),

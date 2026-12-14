@@ -1842,7 +1842,8 @@ body[data-mode='avance'] .privacy {
 }
 .agent-step > details,
 .agent-step > .agent-step-error,
-.agent-step > .agent-files {
+.agent-step > .agent-files,
+.agent-step > .agent-output {
   grid-column: 2 / -1;
   margin: 0;
   font-size: var(--text-s);
@@ -1912,4 +1913,27 @@ body[data-mode='avance'] .privacy {
   border: 0;
   background: none;
   position: static;
+}
+
+.agent-output {
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  font: var(--text-s) var(--sans);
+}
+.agent-shortcuts ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+  max-height: 180px;
+  overflow: auto;
+}
+.agent-shortcuts li label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 0;
 }

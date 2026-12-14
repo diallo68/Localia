@@ -1750,7 +1750,7 @@ handle('run', async (kind, payload) => {
   const chatLike = kind !== 'pull';
   // Onglet Fichiers : la question est construite ici, avec le contenu réel du dossier autorisé.
   if (kind === 'files') payload = await filesPayload(payload);
-  if (kind === 'agent') payload = agentPayload(payload);
+  if (kind === 'agent') payload = await agentPayload(payload);
   if (kind === 'routine') payload = await routinePayload(payload);
   // Étapes réelles du traitement, affichées pendant l'attente : lecture des documents,
   // chargement du modèle, génération.
@@ -1838,7 +1838,7 @@ handle('run', async (kind, payload) => {
           ? 'Answer in English, unless the user writes in another language.'
           : null,
         // « Agir » : catalogue des actions et date du moment seulement (agent-actions.js).
-        kind === 'agent' ? agentInstruction(new Date(), appSettings.lang) : null,
+        kind === 'agent' ? agentInstruction(new Date(), appSettings.lang, payload.shortcuts) : null,
         kind === 'agent' ? null : metier?.instruction,
         kind === 'agent' ? null : localiaProjects,
         modelSettings.system,
@@ -2693,10 +2693,10 @@ async function filesPayload(payload) {
 // chaque action acceptée est exécutée ici et notée dans le journal des actions.
 const execFileAsync = require('node:util').promisify(require('node:child_process').execFile);
 // Tests : global.agentRun remplace l'exécution réelle (aucune application n'est pilotée).
-const agentRun = (cmd, args) =>
+const agentRun = (cmd, args, options = {}) =>
   process.env.LOCALIA_TEST_DATA && global.agentRun
     ? global.agentRun(cmd, args)
-    : execFileAsync(cmd, args, { timeout: 30000, maxBuffer: 1024 * 1024 });
+    : execFileAsync(cmd, args, { timeout: 30000, maxBuffer: 1024 * 1024, ...options });
 const agent = createAgent({
   run: agentRun,
   openPath: (file) =>
@@ -2716,12 +2716,32 @@ const agent = createAgent({
           () => false,
         ),
 });
-function agentPayload(payload) {
+async function agentPayload(payload) {
   const request = typeof payload?.request === 'string' ? payload.request.trim() : '';
   if (!request || request.length > 4000)
     throw new Error('Dites ce que Localia doit faire (4 000 caractères au plus).');
-  return { model: payload.model, messages: [{ role: 'user', content: request }] };
+  // Noms des raccourcis cochés, présentés au modèle.
+  const shortcuts = (await allowedShortcuts()).map((s) => s.name);
+  return { model: payload.model, messages: [{ role: 'user', content: request }], shortcuts };
 }
+// Raccourcis cochés par l'utilisateur et toujours présents dans l'app Raccourcis.
+async function allowedShortcuts() {
+  const ids = (await readSettings()).agentShortcuts || [];
+  if (!ids.length) return [];
+  const list = await agent.listShortcuts().catch(() => []);
+  return list.filter((s) => ids.includes(s.id));
+}
+handle('agent-shortcuts', async () => {
+  const ids = (await readSettings()).agentShortcuts || [];
+  let list = [];
+  let error = null;
+  try {
+    list = await agent.listShortcuts();
+  } catch (e) {
+    error = 'Liste des Raccourcis illisible : l’app Raccourcis est-elle installée ?';
+  }
+  return { list: list.map((s) => ({ ...s, allowed: ids.includes(s.id) })), error };
+});
 const MAX_AGENT_JOURNAL = 200;
 const readAgentJournal = () =>
   readJson('agent-journal.json', [], 'Journal des actions illisible.').catch(() => []);
@@ -2731,7 +2751,7 @@ handle('agent-execute', async (payload) => {
   let result;
   let error = null;
   try {
-    result = await agent.execute(payload?.action);
+    result = await agent.execute(payload?.action, { allowed: await allowedShortcuts() });
   } catch (e) {
     error = e.message;
   }

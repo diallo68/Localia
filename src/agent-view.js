@@ -43,6 +43,43 @@ async function openAgent(request = '') {
   if (!dialog.open) dialog.showModal();
   $('agent-request').focus();
   renderAgentJournal();
+  renderAgentShortcuts();
+}
+
+// Raccourcis macOS : liste de l'app Raccourcis, cases cochées = proposés au modèle.
+async function renderAgentShortcuts() {
+  const { list, error } = await window.localia.agentShortcuts();
+  const allowed = list.filter((s) => s.allowed).length;
+  $('agent-shortcuts').querySelector('summary').textContent = `${tr('Raccourcis macOS')} (${
+    isEnglish() ? `${allowed} allowed` : `${allowed} autorisé${allowed > 1 ? 's' : ''}`
+  })`;
+  const items = list.map((shortcut) => {
+    const li = document.createElement('li');
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = shortcut.allowed;
+    box.dataset.id = shortcut.id;
+    box.onchange = guard(async () => {
+      const ids = [...$('agent-shortcuts-list').querySelectorAll('input:checked')].map(
+        (b) => b.dataset.id,
+      );
+      settings = await window.localia.saveSettings({ ...settings, agentShortcuts: ids });
+      renderAgentShortcuts();
+    });
+    label.append(box, ` ${shortcut.name}`);
+    li.append(label);
+    return li;
+  });
+  if (!list.length) {
+    const li = document.createElement('li');
+    li.className = 'muted';
+    li.textContent =
+      error ||
+      tr('Aucun raccourci dans l’app Raccourcis. Créez-en un, puis rouvrez cette fenêtre.');
+    items.push(li);
+  }
+  $('agent-shortcuts-list').replaceChildren(...items);
 }
 
 $('agent-examples').replaceChildren(
@@ -120,6 +157,13 @@ function agentStepNode(step) {
     error.textContent = step.error;
     li.append(error);
   }
+  // Texte renvoyé par un raccourci.
+  if (step.output) {
+    const pre = document.createElement('pre');
+    pre.className = 'agent-output';
+    pre.textContent = step.output;
+    li.append(pre);
+  }
   if (step.files) {
     const list = document.createElement('ul');
     list.className = 'agent-files';
@@ -179,6 +223,7 @@ async function runAgentStep(step) {
     });
     step.state = 'fait';
     if (result?.files) step.files = result.files;
+    if (result?.output) step.output = result.output + (result.truncated ? '\n…' : '');
   } catch (error) {
     step.state = 'echec';
     step.error = String(error.message || error).replace(

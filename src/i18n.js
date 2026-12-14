@@ -1575,6 +1575,11 @@ const EN = {
   'Refusé par Localia': 'Refused by Localia',
   'Aucun fichier trouvé.': 'No file found.',
   'Journal des actions': 'Action log',
+  'Raccourcis macOS': 'macOS Shortcuts',
+  'Cochez les Raccourcis que Localia peut proposer. Un raccourci peut tout faire : il est toujours lancé après votre clic, jamais tout seul.':
+    'Tick the Shortcuts Localia may propose. A shortcut can do anything: it only ever runs after your click, never on its own.',
+  'Aucun raccourci dans l’app Raccourcis. Créez-en un, puis rouvrez cette fenêtre.':
+    'No shortcut in the Shortcuts app. Create one, then reopen this window.',
   'Le modèle prépare les actions…': 'The model is preparing the actions…',
   'Les actions sur l’ordinateur sont disponibles sur macOS seulement.':
     'Actions on the computer are available on macOS only.',

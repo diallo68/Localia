@@ -65,6 +65,15 @@ const AGENT_ACTIONS = {
     example: { type: 'draft_mail', to: 'nom@exemple.fr', subject: '…', body: '…' },
     help: 'préparer un courriel dans Mail : il reste en brouillon, jamais envoyé par Localia',
   },
+  // Raccourci de l'app Raccourcis : seulement ceux que l'utilisateur a cochés ; toujours après un
+  // clic, car un raccourci peut tout faire.
+  run_shortcut: {
+    risk: 'accord',
+    icon: 'routine',
+    fields: { name: 'texte', input: 'texte?' },
+    example: { type: 'run_shortcut', name: 'Facturation', input: 'Client Durand' },
+    help: 'lancer un Raccourci de l’utilisateur, seulement parmi ceux de la liste « Raccourcis disponibles » ; « input » : texte transmis au raccourci, facultatif',
+  },
 };
 const MAX_AGENT_ACTIONS = 10;
 const AGENT_LIMITS = { texte: 300, body: 20000, adresse: 2000 };
@@ -117,7 +126,7 @@ function checkAgentAction(raw) {
         if (!text) throw new Error(`« ${field} » vide`);
         action[field] = text.slice(
           0,
-          field === 'body' || field === 'notes' ? AGENT_LIMITS.body : AGENT_LIMITS.texte,
+          ['body', 'notes', 'input'].includes(field) ? AGENT_LIMITS.body : AGENT_LIMITS.texte,
         );
       }
     }
@@ -202,27 +211,59 @@ function describeAgentAction(a, lang = 'fr') {
       return en
         ? `Draft the email ${q(a.subject)}${a.to ? ` to ${a.to}` : ''} (draft, not sent)`
         : `Préparer le courriel ${q(a.subject)}${a.to ? ` pour ${a.to}` : ''} (brouillon, non envoyé)`;
+    case 'run_shortcut':
+      return en
+        ? `Run the shortcut ${q(a.name)}${a.input ? ` with ${q(a.input.slice(0, 80))}` : ''}`
+        : `Lancer le raccourci ${q(a.name)}${a.input ? ` avec ${q(a.input.slice(0, 80))}` : ''}`;
     default:
       return a.type;
   }
 }
 
 // Consigne du modèle : catalogue, format de réponse, date du moment pour « demain », « jeudi ».
-function agentInstruction(now = new Date(), lang = 'fr') {
+// Liste de « shortcuts list --show-identifiers » : une ligne « Nom (IDENTIFIANT) » par raccourci.
+function parseShortcutList(text) {
+  return String(text || '')
+    .split('\n')
+    .map((line) =>
+      /^(.+?) \(([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})\)$/i.exec(
+        line.trim(),
+      ),
+    )
+    .filter(Boolean)
+    .map((m) => ({ name: m[1], id: m[2].toUpperCase() }));
+}
+
+// Raccourci demandé par le modèle, parmi ceux autorisés : nom exact, sinon sans tenir compte de
+// la casse ni des espaces.
+function findShortcut(name, allowed) {
+  const fold = (t) => String(t).toLowerCase().replace(/\s+/g, ' ').trim();
+  return (
+    allowed.find((s) => s.name === name) || allowed.find((s) => fold(s.name) === fold(name)) || null
+  );
+}
+
+// shortcuts : noms des raccourcis autorisés (aucun : l'action n'est pas proposée au modèle).
+function agentInstruction(now = new Date(), lang = 'fr', shortcuts = []) {
   const days = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
   const today = `${days[now.getDay()]} ${now.getFullYear()}-${agentPad(now.getMonth() + 1)}-${agentPad(now.getDate())} ${agentPad(now.getHours())}:${agentPad(now.getMinutes())}`;
   return [
     'Tu transformes la demande de l’utilisateur en actions sur son Mac, choisies uniquement dans cette liste :',
-    ...Object.entries(AGENT_ACTIONS).map(
-      ([type, s]) => `- ${type} : ${s.help}. Exemple : ${JSON.stringify(s.example)}`,
-    ),
+    ...Object.entries(AGENT_ACTIONS)
+      .filter(([type]) => type !== 'run_shortcut' || shortcuts.length)
+      .map(([type, s]) => `- ${type} : ${s.help}. Exemple : ${JSON.stringify(s.example)}`),
+    shortcuts.length
+      ? `Raccourcis disponibles (noms exacts) : ${shortcuts.map((n) => `« ${n} »`).join(', ')}. Propose run_shortcut seulement si la demande correspond clairement à l’un d’eux.`
+      : null,
     `Nous sommes le ${today} (heure locale). Les dates s’écrivent AAAA-MM-JJ HH:MM ; « demain », « jeudi prochain » se calculent à partir de cette date.`,
     'Réponds par une phrase de résumé, puis un seul bloc ```json de la forme {"summary": "…", "actions": [ … ]}.',
     `Règles : ${MAX_AGENT_ACTIONS} actions au plus, dans l’ordre où elles doivent se faire ; n’invente aucune adresse courriel ni aucun lien : si l’information manque, laisse le champ vide ou ne propose pas l’action ; un courriel est toujours un brouillon ; si la demande sort de la liste (envoyer, payer, supprimer, cliquer dans une application), explique-le dans le résumé et renvoie une liste d’actions vide.`,
     lang === 'en'
       ? 'Write the summary and the texts (titles, notes, emails) in English.'
       : 'Écris le résumé et les textes (titres, notes, courriels) en français.',
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 if (typeof module !== 'undefined')
@@ -233,5 +274,7 @@ if (typeof module !== 'undefined')
     checkAgentAction,
     parseAgentPlan,
     describeAgentAction,
+    parseShortcutList,
+    findShortcut,
     agentInstruction,
   };

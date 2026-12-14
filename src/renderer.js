@@ -350,6 +350,8 @@ function showMarkdown(element, text) {
 function answerHtml(content) {
   const clone = content.cloneNode(true);
   for (const button of clone.querySelectorAll('.code-copy')) button.remove();
+  for (const chip of clone.querySelectorAll('.citation'))
+    chip.replaceWith(` [${chip.dataset.raw}]`);
   return clone.innerHTML;
 }
 const formatNumber = (v) =>
@@ -478,10 +480,11 @@ function sourcesPanel(sources) {
     ),
   );
   const list = document.createElement('ul');
-  for (const c of citations) {
+  citations.forEach((c, i) => {
     const [level, label] = sourceState(c);
     const li = document.createElement('li');
     li.className = 'source ' + level;
+    li.dataset.n = String(i + 1);
     const state = element('span', 'source-state', tr(label));
     const where = c.number ? `${c.name} — ${tr(c.place || 'section')} ${c.number}` : c.name;
     const body = element('div', 'source-body');
@@ -511,9 +514,9 @@ function sourcesPanel(sources) {
       };
       body.append(toggle, passage);
     }
-    li.append(state, body);
+    li.append(element('span', 'source-number', String(i + 1)), state, body);
     list.append(li);
-  }
+  });
   for (const line of sources.uncited || []) {
     const li = document.createElement('li');
     li.className = 'source warn';
@@ -532,6 +535,75 @@ function sourcesPanel(sources) {
   }
   box.append(summary, scope, list);
   return box;
+}
+// Citations du texte (« [Bilan.pdf — page 4] ») remplacées par un numéro cliquable, coloré
+// selon la vérification, comme les réponses sourcées de Perplexity ou de Claude. Le numéro
+// renvoie à la même ligne de « Sources utilisées » sous la réponse.
+function linkCitations(content, citations, panel) {
+  const targets = citations.map((c, n) => ({ c, n: n + 1 })).filter((t) => t.c.raw);
+  if (!targets.length) return;
+  const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      node.parentElement.closest('pre, code, .citation')
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  let next = 0;
+  for (let node of nodes) {
+    while (next < targets.length) {
+      const hit = findCitation(node.nodeValue, targets, next);
+      if (!hit) break;
+      const chip = node.splitText(hit.start);
+      const rest = chip.splitText(hit.end - hit.start);
+      chip.replaceWith(citationChip(targets[hit.k], panel));
+      node = rest;
+      next = hit.k + 1;
+    }
+  }
+}
+// Prochaine citation dans un texte (en tolérant qu'une citation n'ait pas été retrouvée).
+function findCitation(text, targets, from) {
+  const lower = text.toLowerCase();
+  for (let k = from; k < Math.min(targets.length, from + 3); k++) {
+    const raw = targets[k].c.raw.toLowerCase();
+    const at = lower.indexOf(raw);
+    if (at < 0) continue;
+    let start = at;
+    let end = at + raw.length;
+    if ('[('.includes(text[start - 1] || ' ') && '])'.includes(text[end] || ' ')) {
+      start--;
+      end++;
+    }
+    // Espace avant le numéro retiré : « … 38 000 €[1]. »
+    while (start > 0 && text[start - 1] === ' ') start--;
+    return { start, end, k };
+  }
+  return null;
+}
+function citationChip({ c, n }, panel) {
+  const [level, label] = sourceState(c);
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = 'citation ' + level;
+  chip.dataset.n = String(n);
+  chip.dataset.raw = c.raw;
+  const where = c.number ? `${c.name} — ${tr(c.place || 'section')} ${c.number}` : c.name;
+  chip.title = `${where} · ${tr(label)}`;
+  chip.setAttribute('aria-label', `${tr('Source')} ${n} : ${where}, ${tr(label)}`);
+  chip.onclick = () => {
+    panel.open = true;
+    const line = panel.querySelector(`li[data-n="${n}"]`);
+    if (!line) return;
+    const passage = line.querySelector('.source-passage');
+    if (passage?.hidden) line.querySelector('.source-body .link')?.click();
+    line.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    line.classList.remove('flash');
+    void line.offsetWidth;
+    line.classList.add('flash');
+  };
+  return chip;
 }
 // Lecture à voix haute avec les voix de l'ordinateur (aucun envoi sur Internet), phrase par
 // phrase : une seule réponse lue à la fois ; un second clic arrête la lecture.
@@ -578,7 +650,9 @@ function inlineRuns(node, style = {}, out = []) {
     }
     if (child.nodeType !== Node.ELEMENT_NODE) continue;
     const tag = child.tagName.toLowerCase();
-    if (tag === 'br') out.push({ text: '\n', ...style });
+    if (child.classList.contains('citation'))
+      out.push({ text: ` [${child.dataset.raw}]`, ...style });
+    else if (tag === 'br') out.push({ text: '\n', ...style });
     else if (tag === 'ul' || tag === 'ol')
       out.push({ text: ' ' + child.innerText.replace(/\s+/g, ' ') });
     else
@@ -794,7 +868,10 @@ function messageNode(message, question) {
   node.append(content);
   if (message.role === 'assistant') {
     const sources = sourcesPanel(message.checks?.sources);
-    if (sources) node.append(sources);
+    if (sources) {
+      node.append(sources);
+      linkCitations(content, message.checks.sources.citations, sources);
+    }
     const panel = checksPanel(message.checks);
     if (panel) node.append(panel);
     const last = current?.messages.at(-1) === message;

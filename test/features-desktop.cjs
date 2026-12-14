@@ -467,6 +467,17 @@ const readJson = async (profile, name) => {
     );
     await sources.locator('button.link').first().click();
     assert.match(await sources.locator('.source-passage').first().textContent(), /481/);
+    // Citations numérotées dans le texte : couleur selon la vérification, lien vers la source.
+    const cited = page.locator('.message.assistant').last().locator('.markdown').first();
+    assert.deepEqual(
+      await cited
+        .locator('.citation')
+        .evaluateAll((list) => list.map((c) => `${c.dataset.n} ${c.className}`)),
+      ['1 citation ok', '2 citation ok', '3 citation warn'],
+    );
+    assert.doesNotMatch(await cited.textContent(), /présentation\.pptx/);
+    await cited.locator('.citation').nth(2).click();
+    await sources.locator('li[data-n="3"].flash').waitFor();
     await page.locator('#projects-tab').click();
     await fs.rm(projectFiles, { recursive: true, force: true });
     page.once('dialog', (dialog) => dialog.accept());

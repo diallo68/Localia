@@ -846,3 +846,64 @@ body[data-mode='avance'] .privacy {
 .composer-footer #send {
   margin-left: auto;
 }
+
+/* ——— Citations numérotées dans les réponses ——— */
+.citation {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin: 0 1px 0 3px;
+  vertical-align: 0.35em;
+  border: 0;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  background: var(--hover);
+  color: var(--fg);
+}
+.citation::before {
+  content: attr(data-n);
+}
+.citation.ok {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  color: var(--ok);
+}
+.citation.partial {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.citation.warn {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+.citation:hover {
+  outline: 2px solid currentColor;
+  outline-offset: 0;
+}
+.source-number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--hover);
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.source.flash {
+  animation: source-flash 1.6s ease-out;
+}
+@keyframes source-flash {
+  0%,
+  30% {
+    background: var(--accent-soft);
+  }
+  100% {
+    background: transparent;
+  }
+}

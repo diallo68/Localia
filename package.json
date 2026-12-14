@@ -59,7 +59,8 @@
         }
       ],
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Localia utilise le micro pour la dictée vocale : votre voix est transcrite sur cet ordinateur, sans Internet."
+        "NSMicrophoneUsageDescription": "Localia utilise le micro pour la dictée vocale : votre voix est transcrite sur cet ordinateur, sans Internet.",
+        "NSAppleEventsUsageDescription": "Localia crée, à votre demande et après votre accord, des rappels, des événements, des notes et des brouillons de courriel dans les apps du Mac. Rien n’est envoyé sur Internet."
       }
     },
     "win": {

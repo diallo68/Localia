@@ -68,6 +68,51 @@
         </div>
       </form>
     </dialog>
+    <dialog id="agent-dialog" class="agent-dialog" aria-labelledby="agent-title">
+      <form id="agent-form" method="dialog">
+        <header class="agent-head">
+          <h2 id="agent-title"><i data-icon="bolt"></i>Agir</h2>
+          <kbd id="agent-shortcut-hint" hidden></kbd>
+          <button id="agent-close" type="button" class="ghost" aria-label="Fermer">×</button>
+        </header>
+        <p class="muted agent-intro">
+          Dites ce que vous voulez faire sur votre Mac. Localia propose les actions ; tout ce qui
+          crée quelque chose attend votre accord.
+        </p>
+        <div class="agent-input">
+          <textarea
+            id="agent-request"
+            rows="2"
+            maxlength="4000"
+            placeholder="Ex. : rappelle-moi d’appeler la banque demain à 9 h"
+          ></textarea
+          ><button id="agent-dictate" type="button" class="icon-button" aria-label="Dicter">
+            <i data-icon="mic"></i>
+          </button>
+        </div>
+        <div id="agent-examples" class="agent-examples"></div>
+        <div class="input-row agent-actions-row">
+          <label for="agent-model" class="muted">Modèle</label>
+          <select id="agent-model"></select>
+          <button id="agent-propose" class="primary" type="submit">Préparer</button
+          ><button id="agent-stop" type="button" hidden>Arrêter</button>
+        </div>
+        <p id="agent-status" class="muted" role="status"></p>
+        <section id="agent-plan" class="agent-plan" hidden>
+          <p id="agent-summary"></p>
+          <ol id="agent-steps" class="agent-steps"></ol>
+          <ul id="agent-refused" class="agent-refused" hidden></ul>
+          <div class="input-row">
+            <button id="agent-run-all" type="button" class="primary" hidden>Tout faire</button>
+          </div>
+        </section>
+        <details id="agent-journal" class="agent-journal">
+          <summary>Journal des actions</summary>
+          <ol id="agent-journal-list"></ol>
+          <button id="agent-journal-clear" type="button" class="ghost">Effacer le journal</button>
+        </details>
+      </form>
+    </dialog>
     <aside>
       <div class="brand">
         <img class="logo" src="assets/logo.svg" alt="" />
@@ -87,6 +132,7 @@
         <button id="simple-home" class="nav" type="button"><i data-icon="home"></i>Accueil</button
         ><button id="simple-search" class="nav" type="button">
           <i data-icon="search"></i>Rechercher</button
+        ><button id="simple-agent" class="nav" type="button"><i data-icon="bolt"></i>Agir</button
         ><button id="simple-routines" class="nav" type="button">
           <i data-icon="routine"></i>Automatisations</button
         ><button id="simple-pc" class="nav" type="button">
@@ -122,6 +168,8 @@
             title="Rechercher dans les conversations, notes et documents"
           >
             <i data-icon="search"></i>Rechercher</button
+          ><button id="agent-tab" class="nav" title="Demander à Localia d’agir sur l’ordinateur">
+            <i data-icon="bolt"></i>Agir</button
           ><button id="routines-tab" class="nav"><i data-icon="routine"></i>Automatisations</button>
         </div>
       </div>
@@ -1878,6 +1926,8 @@
     <script src="routines-view.js"></script>
     <script src="backup-view.js"></script>
     <script src="dictation-view.js"></script>
+    <script src="agent-actions.js"></script>
+    <script src="agent-view.js"></script>
     <script src="updates-view.js"></script>
     <script src="palette.js"></script>
     <script src="start.js"></script>

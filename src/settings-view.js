@@ -54,6 +54,7 @@ async function showSettings() {
   form.elements.system.value = saved.system ?? '';
   form.elements.num_ctx.removeAttribute('max');
   $('settings-status').textContent = '';
+  markPreset();
   $('think-field').hidden = true;
   $('model-facts').textContent = name ? 'Lecture des informations du modèle…' : '';
   if (!name) return;
@@ -88,6 +89,35 @@ async function saveModelSettings(name, value) {
   else delete next.models[name];
   settings = await window.localia.saveSettings(next);
 }
+
+// Styles de réponse (comme les préréglages de LM Studio) : remplissent température, Top P et
+// Top K ; les autres champs restent tels quels. Enregistrés avec le bouton Enregistrer.
+const PRESETS = {
+  precis: { temperature: '0.2', top_p: '0.9', top_k: '20' },
+  equilibre: { temperature: '0.6', top_p: '0.95', top_k: '40' },
+  creatif: { temperature: '0.9', top_p: '0.98', top_k: '80' },
+};
+function markPreset() {
+  const form = $('settings-form');
+  for (const button of document.querySelectorAll('[data-preset]')) {
+    const preset = PRESETS[button.dataset.preset];
+    const on = Object.entries(preset).every(
+      ([field, value]) => form.elements[field].value === value,
+    );
+    button.setAttribute('aria-pressed', String(on));
+  }
+}
+for (const button of document.querySelectorAll('[data-preset]'))
+  button.onclick = () => {
+    const form = $('settings-form');
+    for (const [field, value] of Object.entries(PRESETS[button.dataset.preset]))
+      form.elements[field].value = value;
+    markPreset();
+    $('settings-status').textContent = tr(
+      'Style choisi : cliquez sur Enregistrer pour l’appliquer.',
+    );
+  };
+$('settings-form').addEventListener('input', markPreset);
 
 $('settings-tab').onclick = () => openSettings($('settings-model').value || $('model').value);
 

@@ -9,6 +9,7 @@
     />
     <title>Localia</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="design.css" />
   </head>
   <body data-view="chat">
     <section id="metier-view" hidden aria-labelledby="metier-title">
@@ -71,6 +72,113 @@
       <div class="brand">
         <img class="logo" src="assets/logo.svg" alt="" />
         <div>Localia<small>L’IA, chez vous.</small></div>
+        <span class="local-badge" title="Tout est calculé sur cet ordinateur">100 % local</span>
+      </div>
+      <button
+        id="palette-open"
+        class="palette-trigger"
+        type="button"
+        title="Rechercher une conversation, un projet ou une action (⌘K)"
+      >
+        <i data-icon="search"></i><span>Rechercher ou agir…</span><kbd>⌘K</kbd>
+      </button>
+      <button id="new" class="primary"><i data-icon="plus"></i>Nouvelle conversation</button>
+      <div class="simple-nav nav-group">
+        <button id="simple-home" class="nav" type="button"><i data-icon="home"></i>Accueil</button
+        ><button id="simple-search" class="nav" type="button">
+          <i data-icon="search"></i>Rechercher</button
+        ><button id="simple-routines" class="nav" type="button">
+          <i data-icon="routine"></i>Automatisations</button
+        ><button id="simple-pc" class="nav" type="button">
+          <i data-icon="monitor"></i>Analyser votre PC
+        </button>
+      </div>
+      <div class="simple-projects">
+        <div class="simple-head">
+          <span>PROJETS</span
+          ><button
+            id="simple-new-project"
+            class="icon-button"
+            type="button"
+            aria-label="Nouveau projet"
+            title="Nouveau projet"
+          >
+            <i data-icon="plus"></i>
+          </button>
+        </div>
+        <div id="simple-project-list" class="nav-group"></div>
+      </div>
+      <div class="nav-section" data-section="travail">
+        <button class="section-toggle" type="button" aria-expanded="true">
+          TRAVAILLER<i data-icon="chevron"></i>
+        </button>
+        <div class="nav-group">
+          <button id="home-tab" class="nav"><i data-icon="home"></i>Accueil</button
+          ><button id="chat-tab" class="nav active"><i data-icon="message"></i>Conversations</button
+          ><button id="projects-tab" class="nav"><i data-icon="folder"></i>Projets</button
+          ><button
+            id="search-tab"
+            class="nav"
+            title="Rechercher dans les conversations, notes et documents"
+          >
+            <i data-icon="search"></i>Rechercher</button
+          ><button id="routines-tab" class="nav"><i data-icon="routine"></i>Automatisations</button>
+        </div>
+      </div>
+      <div class="nav-section" data-section="sources">
+        <button class="section-toggle" type="button" aria-expanded="true">
+          SOURCES ET SAVOIR-FAIRE<i data-icon="chevron"></i>
+        </button>
+        <div class="nav-group">
+          <button id="bibliography-tab" class="nav"><i data-icon="book"></i>Bibliographie</button
+          ><button id="skills-tab" class="nav"><i data-icon="bulb"></i>Compétences</button
+          ><button id="files-tab" class="nav"><i data-icon="file"></i>Fichiers</button>
+        </div>
+      </div>
+      <div class="nav-section" data-section="modeles">
+        <button class="section-toggle" type="button" aria-expanded="true">
+          MODÈLES<i data-icon="chevron"></i>
+        </button>
+        <div class="nav-group">
+          <button id="models-tab" class="nav">
+            <i data-icon="cube"></i>Bibliothèque de modèles</button
+          ><button id="settings-tab" class="nav">
+            <i data-icon="settings"></i>Réglages des modèles</button
+          ><button id="bench-nav" class="nav"><i data-icon="chart"></i>Benchmark</button
+          ><button id="performance-tab" class="nav">
+            <i data-icon="monitor"></i>Votre ordinateur
+          </button>
+        </div>
+      </div>
+      <div class="nav-section history-section" data-section="historique">
+        <button class="section-toggle" type="button" aria-expanded="true">
+          <i data-icon="clock"></i>Conversations récentes<i data-icon="chevron"></i>
+        </button>
+        <input
+          id="history-search"
+          type="search"
+          placeholder="Rechercher…"
+          aria-label="Rechercher dans les conversations"
+          hidden
+        />
+        <div id="history-tools" class="history-tools" hidden>
+          <button id="history-select" class="link-button" type="button">Sélectionner</button>
+          <span id="history-selection" hidden
+            ><button id="history-all" class="link-button" type="button">Tout sélectionner</button
+            ><button id="history-delete" class="link-button danger" type="button" disabled>
+              Supprimer</button
+            ><button id="history-cancel" class="link-button" type="button">Annuler</button></span
+          >
+        </div>
+        <nav id="history" class="nav-group" aria-label="Historique des conversations"></nav>
+      </div>
+      <div id="memory-gauge" hidden>
+        <div class="memory-line"><span>Mémoire utilisée</span><span id="memory-text"></span></div>
+        <div class="memory-bar"><i id="memory-fill"></i></div>
+      </div>
+      <div class="sidebar-links nav-group">
+        <button id="security-tab" class="nav"><i data-icon="shield"></i>Confidentialité</button
+        ><button id="guide-tab" class="nav"><i data-icon="help"></i>Guide</button>
       </div>
       <div class="display-settings" role="group" aria-label="Affichage">
         <div class="segmented sidebar-lang" role="group" aria-label="Langue">
@@ -101,98 +209,6 @@
         ><i data-icon="chevron"></i>
       </button>
       <button id="mode-switch" class="mode-switch" type="button"></button>
-      <button id="new" class="primary"><i data-icon="plus"></i>Nouvelle conversation</button>
-      <div class="simple-nav nav-group">
-        <button id="simple-home" class="nav" type="button"><i data-icon="home"></i>Accueil</button
-        ><button id="simple-search" class="nav" type="button">
-          <i data-icon="search"></i>Rechercher</button
-        ><button id="simple-routines" class="nav" type="button">
-          <i data-icon="routine"></i>Automatisations</button
-        ><button id="simple-pc" class="nav" type="button">
-          <i data-icon="monitor"></i>Analyser votre PC
-        </button>
-      </div>
-      <div class="simple-projects">
-        <div class="simple-head">
-          <span>PROJETS</span
-          ><button
-            id="simple-new-project"
-            class="icon-button"
-            type="button"
-            aria-label="Nouveau projet"
-            title="Nouveau projet"
-          >
-            <i data-icon="plus"></i>
-          </button>
-        </div>
-        <div id="simple-project-list" class="nav-group"></div>
-      </div>
-      <div class="nav-section" data-section="travail">
-        <button class="section-toggle" type="button" aria-expanded="true">
-          ESPACE DE TRAVAIL<i data-icon="chevron"></i>
-        </button>
-        <div class="nav-group">
-          <button id="home-tab" class="nav"><i data-icon="grid"></i>Accueil</button
-          ><button id="search-tab" class="nav" title="Rechercher (⌘K)">
-            <i data-icon="search"></i>Rechercher</button
-          ><button id="projects-tab" class="nav"><i data-icon="folder"></i>Projets</button
-          ><button id="chat-tab" class="nav active"><i data-icon="message"></i>Conversations</button
-          ><button id="routines-tab" class="nav"><i data-icon="routine"></i>Automatisations</button>
-        </div>
-      </div>
-      <div class="nav-section" data-section="ressources">
-        <button class="section-toggle" type="button" aria-expanded="true">
-          OUTILS<i data-icon="chevron"></i>
-        </button>
-        <div class="nav-group">
-          <button id="bench-nav" class="nav"><i data-icon="chart"></i>Benchmark</button
-          ><button id="models-tab" class="nav">
-            <i data-icon="library"></i>Bibliothèque de modèles</button
-          ><button id="bibliography-tab" class="nav"><i data-icon="book"></i>Bibliographie</button
-          ><button id="files-tab" class="nav"><i data-icon="file"></i>Fichiers</button
-          ><button id="skills-tab" class="nav"><i data-icon="bulb"></i>Compétences</button>
-        </div>
-      </div>
-      <div class="nav-section" data-section="systeme">
-        <button class="section-toggle" type="button" aria-expanded="true">
-          RÉGLAGES<i data-icon="chevron"></i>
-        </button>
-        <div class="nav-group">
-          <button id="performance-tab" class="nav">
-            <i data-icon="monitor"></i>Performances de votre PC</button
-          ><button id="settings-tab" class="nav">
-            <i data-icon="settings"></i>Réglages des modèles</button
-          ><button id="security-tab" class="nav">
-            <i data-icon="lock"></i>Confidentialité et sécurité</button
-          ><button id="guide-tab" class="nav"><i data-icon="bulb"></i>Guide de démarrage</button>
-        </div>
-      </div>
-      <div class="nav-section history-section" data-section="historique">
-        <button class="section-toggle" type="button" aria-expanded="true">
-          <i data-icon="clock"></i>Conversations récentes<i data-icon="chevron"></i>
-        </button>
-        <input
-          id="history-search"
-          type="search"
-          placeholder="Rechercher…"
-          aria-label="Rechercher dans les conversations"
-          hidden
-        />
-        <div id="history-tools" class="history-tools" hidden>
-          <button id="history-select" class="link-button" type="button">Sélectionner</button>
-          <span id="history-selection" hidden
-            ><button id="history-all" class="link-button" type="button">Tout sélectionner</button
-            ><button id="history-delete" class="link-button danger" type="button" disabled>
-              Supprimer</button
-            ><button id="history-cancel" class="link-button" type="button">Annuler</button></span
-          >
-        </div>
-        <nav id="history" class="nav-group" aria-label="Historique des conversations"></nav>
-      </div>
-      <div id="memory-gauge" hidden>
-        <div class="memory-line"><span>Mémoire utilisée</span><span id="memory-text"></span></div>
-        <div class="memory-bar"><i id="memory-fill"></i></div>
-      </div>
       <div class="privacy">
         <span>●</span> Sur votre Mac<small>Vos conversations restent ici.</small>
       </div>
@@ -234,40 +250,46 @@
       <section id="home-view" class="page" hidden>
         <div class="home-top">
           <div>
+            <p id="home-date" class="home-date"></p>
             <h2 id="home-greeting">Bonjour</h2>
-            <p class="home-sub">Que voulez-vous faire aujourd’hui ?</p>
           </div>
-          <div class="home-side">
-            <span id="home-engine" class="home-pill"></span>
-            <div class="segmented" role="group" aria-label="Langue">
-              <button type="button" data-lang="fr" aria-pressed="true">Français</button
-              ><button type="button" data-lang="en" aria-pressed="false">English</button>
-            </div>
+          <span id="home-engine" class="home-pill"></span>
+        </div>
+        <form id="home-composer" class="home-composer">
+          <label for="home-prompt">Que voulez-vous faire aujourd’hui ?</label>
+          <textarea
+            id="home-prompt"
+            rows="2"
+            placeholder="Décrivez votre besoin, joignez un document ou collez l’adresse d’une page web…"
+          ></textarea>
+          <div class="home-composer-foot">
+            <div id="home-context" class="home-context"></div>
+            <button
+              id="home-document"
+              class="round"
+              type="button"
+              aria-label="Joindre un document"
+              title="Joindre un document"
+            >
+              <i data-icon="paperclip"></i></button
+            ><button id="home-send" class="primary" type="submit">
+              Lancer<i data-icon="send"></i>
+            </button>
           </div>
-        </div>
-        <div class="home-actions">
-          <button id="home-ask" type="button">
-            <span class="home-icon"><i data-icon="message"></i></span
-            ><strong>Poser une question</strong
-            ><span>Une réponse claire, calculée sur cet ordinateur.</span></button
-          ><button id="home-document" type="button">
-            <span class="home-icon"><i data-icon="file"></i></span
-            ><strong>Analyser un document</strong
-            ><span>Résumer, explorer ou extraire les informations d’un fichier.</span></button
-          ><button id="home-project" type="button">
-            <span class="home-icon"><i data-icon="folder"></i></span><strong>Créer un projet</strong
-            ><span>Réunir notes, documents et conversations d’un même travail.</span></button
-          ><button id="home-compare" type="button">
-            <span class="home-icon"><i data-icon="chart"></i></span
-            ><strong>Comparer des modèles</strong
-            ><span>Mesurer la justesse des modèles sur vos propres questions.</span>
-          </button>
-        </div>
+        </form>
+        <section class="home-block" aria-labelledby="home-tasks-title">
+          <div class="home-card-head">
+            <h3 id="home-tasks-title">Tâches de votre métier</h3>
+            <button id="home-metier" class="link-button" type="button">Changer de métier</button>
+          </div>
+          <div id="home-tasks" class="home-tasks"></div>
+        </section>
         <div class="home-grid">
           <section class="home-card home-resume-card" aria-labelledby="home-continue-title">
             <div class="home-card-head">
               <h3 id="home-continue-title"><i data-icon="clock"></i>Reprendre</h3>
-              <button id="home-all-projects" class="link-button" type="button">
+              <button id="home-project" class="link-button" type="button">＋ Nouveau projet</button
+              ><button id="home-all-projects" class="link-button" type="button">
                 Voir tous les projets
               </button>
             </div>
@@ -297,6 +319,9 @@
           <div class="home-tech-body">
             <ul id="home-status"></ul>
             <div id="home-advice"></div>
+            <button id="home-compare" class="link-button" type="button">
+              Comparer des modèles
+            </button>
           </div>
         </details>
       </section>
@@ -486,6 +511,15 @@
               </div>
             </div>
           </div>
+          <button
+            id="scroll-bottom"
+            type="button"
+            hidden
+            aria-label="Aller à la fin de la conversation"
+            title="Aller à la fin de la conversation"
+          >
+            <i data-icon="arrow-down"></i>
+          </button>
           <form id="composer">
             <div
               id="composer-modes"
@@ -1459,6 +1493,16 @@
         </div>
         <p id="model-facts" class="muted"></p>
         <form id="settings-form">
+          <div class="settings-presets" role="group" aria-label="Style de réponse">
+            <span>Style de réponse</span
+            ><button type="button" data-preset="precis" aria-pressed="false">
+              <strong>Précis</strong><small>Faits, calculs, extraction</small></button
+            ><button type="button" data-preset="equilibre" aria-pressed="false">
+              <strong>Équilibré</strong><small>Usage courant</small></button
+            ><button type="button" data-preset="creatif" aria-pressed="false">
+              <strong>Créatif</strong><small>Rédaction, idées</small>
+            </button>
+          </div>
           <div class="settings-grid">
             <label
               >Température<input
@@ -1487,48 +1531,6 @@
                 min="16"
               /><small>Vide : pas de limite fixée par Localia.</small></label
             >
-            <label
-              >Top P<input name="top_p" type="number" step="any" min="0" max="1" /><small
-                >Ne garde que les mots les plus probables dont la probabilité cumulée atteint cette
-                valeur.</small
-              ></label
-            >
-            <label
-              >Top K<input name="top_k" type="number" step="1" min="1" /><small
-                >Nombre de mots candidats examinés à chaque étape.</small
-              ></label
-            >
-            <label
-              >Pénalité de répétition<input
-                name="repeat_penalty"
-                type="number"
-                step="any"
-                min="0.5"
-                max="2"
-              /><small>Au-dessus de 1 : décourage les répétitions.</small></label
-            >
-            <label
-              >Graine (seed)<input name="seed" type="number" step="1" min="0" /><small
-                >Avec la même graine, la même demande produit le même texte : utile pour
-                comparer.</small
-              ></label
-            >
-            <label
-              >Threads processeur<input name="num_thread" type="number" step="1" min="1" /><small
-                >Vide : choix automatique d’Ollama. Sa documentation recommande le nombre de cœurs
-                physiques.</small
-              ></label
-            >
-            <label
-              >Maintien en mémoire<select name="keepAlive">
-                <option value="">Par défaut (5 minutes)</option>
-                <option value="0">Décharger après chaque réponse</option>
-                <option value="30m">30 minutes</option>
-                <option value="1h">1 heure</option></select
-              ><small
-                >Plus long : réponses suivantes plus rapides, mémoire vive occupée.</small
-              ></label
-            >
             <label id="think-field" hidden
               >Réflexion<select name="think">
                 <option value="">Par défaut du modèle</option>
@@ -1537,6 +1539,53 @@
               ><small>Désactivée : réponses plus rapides, souvent moins raisonnées.</small></label
             >
           </div>
+          <details class="settings-advanced">
+            <summary>Paramètres avancés</summary>
+            <div class="settings-grid">
+              <label
+                >Top P<input name="top_p" type="number" step="any" min="0" max="1" /><small
+                  >Ne garde que les mots les plus probables dont la probabilité cumulée atteint
+                  cette valeur.</small
+                ></label
+              >
+              <label
+                >Top K<input name="top_k" type="number" step="1" min="1" /><small
+                  >Nombre de mots candidats examinés à chaque étape.</small
+                ></label
+              >
+              <label
+                >Pénalité de répétition<input
+                  name="repeat_penalty"
+                  type="number"
+                  step="any"
+                  min="0.5"
+                  max="2"
+                /><small>Au-dessus de 1 : décourage les répétitions.</small></label
+              >
+              <label
+                >Graine (seed)<input name="seed" type="number" step="1" min="0" /><small
+                  >Avec la même graine, la même demande produit le même texte : utile pour
+                  comparer.</small
+                ></label
+              >
+              <label
+                >Threads processeur<input name="num_thread" type="number" step="1" min="1" /><small
+                  >Vide : choix automatique d’Ollama. Sa documentation recommande le nombre de cœurs
+                  physiques.</small
+                ></label
+              >
+              <label
+                >Maintien en mémoire<select name="keepAlive">
+                  <option value="">Par défaut (5 minutes)</option>
+                  <option value="0">Décharger après chaque réponse</option>
+                  <option value="30m">30 minutes</option>
+                  <option value="1h">1 heure</option></select
+                ><small
+                  >Plus long : réponses suivantes plus rapides, mémoire vive occupée.</small
+                ></label
+              >
+            </div>
+          </details>
           <label class="wide"
             >Consigne permanente<textarea
               name="system"
@@ -1554,6 +1603,33 @@
         </form>
       </section>
     </main>
+    <div id="palette" hidden>
+      <div
+        class="palette-box"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Rechercher ou lancer une action"
+      >
+        <div class="palette-search">
+          <i data-icon="search"></i
+          ><input
+            id="palette-input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="palette-list"
+            aria-label="Rechercher une conversation, un projet ou une action"
+            placeholder="Rechercher une conversation, un projet ou une action…"
+          />
+        </div>
+        <ul id="palette-list" role="listbox" aria-label="Résultats"></ul>
+        <div class="palette-foot">
+          <span>↑ ↓ pour choisir</span><span>Entrée pour ouvrir</span><span>Échap pour fermer</span>
+        </div>
+      </div>
+    </div>
     <script src="icons.js"></script>
     <script src="vendor/markdown-it.min.js"></script>
     <script src="markdown.js"></script>
@@ -1592,6 +1668,7 @@
     <script src="backup-view.js"></script>
     <script src="dictation-view.js"></script>
     <script src="updates-view.js"></script>
+    <script src="palette.js"></script>
     <script src="start.js"></script>
   </body>
 </html>

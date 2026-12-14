@@ -41,11 +41,27 @@ function renderProjects() {
   const list = $('projects-list');
   list.replaceChildren();
   if (!projects.length) list.append(element('p', 'muted', 'Aucun projet pour le moment.'));
+  // Carte par projet : nom, description, documents, notes, conversations, dernière activité.
   for (const p of projects) {
-    const button = element(
-      'button',
-      'project-row' + (p.id === openProjectId ? ' selected' : ''),
-      `${p.name} · ${p.notes.length} note(s)`,
+    const button = element('button', 'project-row' + (p.id === openProjectId ? ' selected' : ''));
+    button.setAttribute('aria-pressed', String(p.id === openProjectId));
+    const talks = conversations.filter((c) => c.projectId === p.id).length;
+    const when = typeof lastActivity === 'function' ? shortDate(lastActivity(p)) : '';
+    button.append(
+      element('strong', 'project-name', p.name),
+      element('span', 'project-description muted', p.description || ''),
+      element(
+        'small',
+        'project-meta',
+        [
+          `${(p.documents || []).length} document(s)`,
+          `${p.notes.length} note(s)`,
+          `${talks} conversation(s)`,
+          when,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      ),
     );
     button.type = 'button';
     button.onclick = () => {

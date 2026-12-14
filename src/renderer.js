@@ -207,6 +207,27 @@ function openConversation(c) {
   render();
   view('chat');
 }
+// Groupe d'une conversation dans l'historique.
+function historyGroup(c) {
+  if (c.pinned) return 'Épinglées';
+  const time = Date.parse(c.updatedAt || '');
+  if (!time) return 'Plus anciennes';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = (today.getTime() - time) / DAY;
+  if (days <= 0) return 'Aujourd’hui';
+  if (days <= 1) return 'Hier';
+  if (days <= 7) return '7 derniers jours';
+  if (days <= 30) return '30 derniers jours';
+  return 'Plus anciennes';
+}
+function groupedHistory(list) {
+  const pinned = list.filter((c) => c.pinned);
+  const others = list
+    .filter((c) => !c.pinned)
+    .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  return [...pinned, ...others];
+}
 function history() {
   $('history').replaceChildren();
   const words = fold($('history-search').value).split(/\s+/).filter(Boolean);
@@ -226,7 +247,14 @@ function history() {
       ? 'Tout désélectionner'
       : 'Tout sélectionner',
   );
-  for (const c of shown) {
+  // Épinglées d'abord, puis par date de dernière activité (comme ChatGPT et Claude).
+  let group = null;
+  for (const c of groupedHistory(shown)) {
+    const label = historyGroup(c);
+    if (label !== group) {
+      group = label;
+      $('history').append(element('p', 'history-group', label));
+    }
     const row = document.createElement('div');
     row.className = 'history-row';
     if (selecting) {
@@ -276,7 +304,22 @@ function history() {
     remove.disabled = chatting || importing;
     remove.onclick = guard(() => deleteConversation(c));
     remove.hidden = selecting;
-    row.append(b, remove);
+    // Épingle : garde la conversation en haut de la liste.
+    const pin = document.createElement('button');
+    pin.type = 'button';
+    pin.className = 'history-pin';
+    pin.title = c.pinned ? 'Désépingler' : 'Épingler en haut de la liste';
+    pin.setAttribute('aria-label', `${c.pinned ? 'Désépingler' : 'Épingler'} « ${c.title} »`);
+    pin.setAttribute('aria-pressed', String(Boolean(c.pinned)));
+    pin.innerHTML = iconSvg('pin');
+    pin.disabled = chatting || importing;
+    pin.hidden = selecting;
+    pin.onclick = guard(async () => {
+      c.pinned = !c.pinned || undefined;
+      history();
+      await window.localia.save(conversations);
+    });
+    row.append(b, pin, remove);
     $('history').append(row);
   }
 }
@@ -287,6 +330,27 @@ function showMarkdown(element, text) {
     link.title = link.getAttribute('href');
     link.onclick = (event) => event.preventDefault();
   }
+  // Bloc de code : bouton Copier (icône seule, absente du texte copié ou exporté).
+  for (const pre of element.querySelectorAll('pre')) {
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'code-copy';
+    copy.innerHTML = iconSvg('copy');
+    copy.setAttribute('aria-label', tr('Copier le code'));
+    copy.title = tr('Copier le code');
+    copy.onclick = guard(async () => {
+      await navigator.clipboard.writeText((pre.querySelector('code') || pre).innerText);
+      copy.innerHTML = iconSvg('check');
+      setTimeout(() => (copy.innerHTML = iconSvg('copy')), 1500);
+    });
+    pre.append(copy);
+  }
+}
+// Réponse sans les boutons ajoutés à l'affichage (copie, export).
+function answerHtml(content) {
+  const clone = content.cloneNode(true);
+  for (const button of clone.querySelectorAll('.code-copy')) button.remove();
+  return clone.innerHTML;
 }
 const formatNumber = (v) =>
   (+Number(v).toPrecision(6)).toLocaleString('fr-FR', { maximumFractionDigits: 4 });
@@ -472,10 +536,17 @@ function sourcesPanel(sources) {
 // Lecture à voix haute avec les voix de l'ordinateur (aucun envoi sur Internet), phrase par
 // phrase : une seule réponse lue à la fois ; un second clic arrête la lecture.
 let speaking = null;
+// Libellé d'un bouton : texte, ou nom accessible et bulle pour un bouton à icône.
+function labelButton(button, label) {
+  if (button.classList.contains('icon-only')) {
+    button.setAttribute('aria-label', tr(label));
+    button.title = tr(label);
+  } else button.textContent = tr(label);
+}
 function stopSpeaking() {
   speechSynthesis.cancel();
   speaking?.classList.remove('active');
-  if (speaking) speaking.textContent = tr('Écouter');
+  if (speaking) labelButton(speaking, 'Écouter');
   speaking = null;
 }
 function speak(button, text) {
@@ -488,7 +559,7 @@ function speak(button, text) {
   if (!sentences.length) return;
   speaking = button;
   button.classList.add('active');
-  button.textContent = tr('Arrêter la lecture');
+  labelButton(button, 'Arrêter la lecture');
   sentences.forEach((sentence, i) => {
     const utterance = new SpeechSynthesisUtterance(sentence.trim());
     utterance.lang = voice?.lang || (lang === 'en' ? 'en-US' : 'fr-FR');
@@ -536,7 +607,11 @@ function answerBlocks(container) {
         ordered: tag === 'ol',
         items: [...el.children].map((li) => inlineRuns(li)),
       });
-    else if (tag === 'pre') blocks.push({ type: 'code', text: el.innerText.replace(/\n$/, '') });
+    else if (tag === 'pre')
+      blocks.push({
+        type: 'code',
+        text: (el.querySelector('code') || el).innerText.replace(/\n$/, ''),
+      });
     else if (tag === 'blockquote')
       blocks.push({ type: 'quote', runs: [{ text: el.innerText.trim() }] });
     else if (tag === 'table')
@@ -551,53 +626,117 @@ function answerBlocks(container) {
   }
   return blocks;
 }
-// Sous chaque réponse : copier le texte, l'écouter, l'exporter en PDF ou en Word.
-function answerActions(message, question, content) {
+// Sous chaque réponse : copier, écouter, régénérer (dernière réponse), exporter (PDF ou Word),
+// ajouter à la mémoire du projet ; puis la vitesse de génération.
+function iconAction(bar, icon, label, fn, extraClass = '') {
+  const button = element('button', 'answer-action icon-only ' + extraClass);
+  button.type = 'button';
+  button.innerHTML = iconSvg(icon);
+  button.setAttribute('aria-label', tr(label));
+  button.title = tr(label);
+  button.onclick = guard(() => fn(button));
+  bar.append(button);
+  return button;
+}
+// Vitesse et durée d'une réponse (mesures renvoyées par le moteur).
+function statsText(stats) {
+  if (!stats?.outputTokens || !stats.outputMs) return '';
+  const speed = stats.outputTokens / (stats.outputMs / 1000);
+  const seconds = Math.round((stats.totalMs || stats.outputMs) / 1000);
+  const locale = settings.lang === 'en' ? 'en-GB' : 'fr-FR';
+  return `${speed.toLocaleString(locale, { maximumFractionDigits: 1 })} ${tr('jetons/s')} · ${seconds} s`;
+}
+function answerActions(message, question, content, last) {
   const bar = element('div', 'answer-actions');
-  const action = (label, title, fn) => {
-    const button = element('button', 'answer-action', tr(label));
-    button.type = 'button';
-    button.title = tr(title);
-    button.onclick = guard(() => fn(button));
-    bar.append(button);
-    return button;
-  };
-  action('Copier', 'Copier le texte de la réponse', async (button) => {
+  iconAction(bar, 'copy', 'Copier', async (button) => {
     await navigator.clipboard.writeText(content.innerText.trim());
-    button.textContent = tr('Copié ✓');
-    setTimeout(() => (button.textContent = tr('Copier')), 1500);
+    button.classList.add('done');
+    button.innerHTML = iconSvg('check');
+    labelButton(button, 'Copié');
+    setTimeout(() => {
+      button.classList.remove('done');
+      button.innerHTML = iconSvg('copy');
+      labelButton(button, 'Copier');
+    }, 1500);
   });
   if ('speechSynthesis' in window)
-    action('Écouter', 'Lire la réponse à voix haute (voix de l’ordinateur)', (button) =>
-      speak(button, content.innerText),
-    );
-  action(
-    'Exporter en PDF',
-    'Enregistrer la question et la réponse dans un fichier PDF',
-    async () => {
-      const saved = await window.localia.exportPdf({
-        title: current?.title || 'Réponse de Localia',
-        question: question?.role === 'user' ? question.content : '',
-        html: content.innerHTML,
-        model: message.model || current?.model || '',
-      });
-      if (saved) notice(`${tr('Réponse enregistrée :')} ${saved}`);
-    },
+    iconAction(bar, 'speaker', 'Écouter', (button) => speak(button, content.innerText));
+  if (last && canResend(question))
+    iconAction(bar, 'retry', 'Régénérer la réponse', () => resend(question.content, 2));
+  // Export : un menu, deux formats.
+  const menu = element('div', 'export-menu');
+  const toggle = iconAction(menu, 'download', 'Exporter');
+  toggle.setAttribute('aria-haspopup', 'true');
+  toggle.setAttribute('aria-expanded', 'false');
+  const list = element('div');
+  list.hidden = true;
+  const close = () => {
+    list.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('click', outside, true);
+  };
+  const outside = (event) => !menu.contains(event.target) && close();
+  toggle.onclick = () => {
+    if (!list.hidden) return close();
+    list.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    document.addEventListener('click', outside, true);
+  };
+  const format = (label, fn) => {
+    const button = element('button', 'answer-action', tr(label));
+    button.type = 'button';
+    button.onclick = guard(async () => {
+      close();
+      await fn();
+    });
+    list.append(button);
+  };
+  format('Exporter en PDF', async () => {
+    const saved = await window.localia.exportPdf({
+      title: current?.title || 'Réponse de Localia',
+      question: question?.role === 'user' ? question.content : '',
+      html: answerHtml(content),
+      model: message.model || current?.model || '',
+    });
+    if (saved) notice(`${tr('Réponse enregistrée :')} ${saved}`);
+  });
+  format('Exporter en Word', async () => {
+    const saved = await window.localia.exportDocx({
+      title: current?.title || 'Réponse de Localia',
+      question: question?.role === 'user' ? question.content : '',
+      blocks: answerBlocks(content),
+      model: message.model || current?.model || '',
+    });
+    if (saved) notice(`${tr('Réponse enregistrée :')} ${saved}`);
+  });
+  menu.append(list);
+  bar.append(menu);
+  iconAction(
+    bar,
+    'folder',
+    'Ajouter à la mémoire du projet',
+    () => addToMemory(message.content, question?.content, message),
+    'remember',
   );
-  action(
-    'Exporter en Word',
-    'Enregistrer la question et la réponse dans un fichier Word',
-    async () => {
-      const saved = await window.localia.exportDocx({
-        title: current?.title || 'Réponse de Localia',
-        question: question?.role === 'user' ? question.content : '',
-        blocks: answerBlocks(content),
-        model: message.model || current?.model || '',
-      });
-      if (saved) notice(`${tr('Réponse enregistrée :')} ${saved}`);
-    },
-  );
+  const speed = statsText(message.stats);
+  if (speed) bar.append(element('span', 'answer-stats', speed));
   return bar;
+}
+// Question renvoyable telle quelle : sans photo ni compétence appelée par « /nom ».
+const canResend = (question) =>
+  question?.role === 'user' && !question.images?.length && !question.skill && !question.remote;
+// Régénérer ou modifier : retire la fin de la conversation (count messages), remet la question
+// dans la zone de saisie et, pour régénérer, l'envoie de nouveau.
+async function resend(text, count, { edit = false } = {}) {
+  if (!current || chatting || importing || comparing) return;
+  current.messages.splice(current.messages.length - count, count);
+  await persist();
+  render();
+  $('prompt').value = text;
+  if (edit) {
+    $('prompt').focus();
+    $('prompt').setSelectionRange(text.length, text.length);
+  } else $('composer').requestSubmit();
 }
 function messageNode(message, question) {
   const node = document.createElement('article');
@@ -658,17 +797,28 @@ function messageNode(message, question) {
     if (sources) node.append(sources);
     const panel = checksPanel(message.checks);
     if (panel) node.append(panel);
-    if (message.content) node.append(answerActions(message, question, content));
-    if (message.content) {
-      const remember = document.createElement('button');
-      remember.type = 'button';
-      remember.className = 'remember';
-      remember.textContent = tr('＋ Mémoire du projet');
-      remember.title = tr('Ajouter cette réponse aux notes du projet de la conversation');
-      remember.onclick = guard(() => addToMemory(message.content, question?.content, message));
-      node.append(remember);
-      const proposals = proposalCard(message, question);
-      if (proposals) node.append(proposals);
+    const last = current?.messages.at(-1) === message;
+    if (message.content) node.append(answerActions(message, question, content, last && !chatting));
+    const proposals = message.content && proposalCard(message, question);
+    if (proposals) node.append(proposals);
+  }
+  // Dernière question (réponse reçue ou non) : la copier ou la modifier.
+  if (message.role === 'user' && !chatting && current) {
+    const list = current.messages;
+    const index = list.indexOf(message);
+    const lastQuestion = index >= 0 && list.slice(index + 1).every((m) => m.role !== 'user');
+    if (lastQuestion) {
+      const bar = element('div', 'user-actions');
+      iconAction(bar, 'copy', 'Copier la question', async (button) => {
+        await navigator.clipboard.writeText(message.content);
+        button.innerHTML = iconSvg('check');
+        setTimeout(() => (button.innerHTML = iconSvg('copy')), 1500);
+      });
+      if (canResend(message))
+        iconAction(bar, 'edit', 'Modifier la question', () =>
+          resend(message.content, list.length - index, { edit: true }),
+        );
+      node.append(bar);
     }
   }
   $('messages').append(node);
@@ -802,6 +952,7 @@ function render() {
   $('delete-conversation').hidden = !current;
   $('rename-conversation').hidden = !current;
   $('messages').replaceChildren();
+  $('scroll-bottom').hidden = true;
   if (!current?.messages.length) {
     const copy = welcome.cloneNode(true);
     $('messages').append(copy);
@@ -1538,6 +1689,12 @@ async function sendPrompt({ remoteId } = {}) {
         ),
     });
     answer.content = result.text || '';
+    if (result.stats?.outputTokens)
+      answer.stats = {
+        outputTokens: result.stats.outputTokens,
+        outputMs: result.stats.outputMs,
+        totalMs: result.stats.totalMs,
+      };
     if (result.anonymap) conversation.anonymap = result.anonymap;
     completed = !result.cancelled;
     // Réponse vide (souvent : toute la longueur permise passée à réfléchir) : expliqué, la

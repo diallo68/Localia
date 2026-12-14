@@ -1276,17 +1276,21 @@ const readJson = async (profile, name) => {
 
     // Sous la réponse : copier, écouter, exporter en PDF (question et réponse, sans réseau).
     const answer = page.locator('.message.assistant').last();
-    await answer.locator('.answer-action', { hasText: 'Copier' }).click();
+    // Actions en icônes (nom accessible), export dans un menu.
+    await answer.getByRole('button', { name: 'Copier', exact: true }).click();
     await page.waitForFunction(() =>
-      [...document.querySelectorAll('.answer-action')].some((b) => b.textContent === 'Copié ✓'),
+      [...document.querySelectorAll('.answer-action')].some(
+        (b) => b.getAttribute('aria-label') === 'Copié',
+      ),
     );
     const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
     assert.ok(copied.length > 0 && !copied.includes('<'), 'texte copié sans balises');
-    assert.equal(await answer.locator('.answer-action', { hasText: 'Écouter' }).count(), 1);
+    assert.equal(await answer.getByRole('button', { name: 'Écouter' }).count(), 1);
     const pdfOut = path.join(dataDir, 'reponse.pdf');
     await app.evaluate(({ dialog }, file) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
     }, pdfOut);
+    await answer.getByRole('button', { name: 'Exporter', exact: true }).click();
     await answer.locator('.answer-action', { hasText: 'Exporter en PDF' }).click();
     await page.waitForFunction(() =>
       document.querySelector('#notice').textContent.includes('reponse.pdf'),
@@ -1296,6 +1300,7 @@ const readJson = async (profile, name) => {
     await app.evaluate(({ dialog }, file) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
     }, docxOut);
+    await answer.getByRole('button', { name: 'Exporter', exact: true }).click();
     await answer.locator('.answer-action', { hasText: 'Exporter en Word' }).click();
     await page.waitForFunction(() =>
       document.querySelector('#notice').textContent.includes('reponse.docx'),
@@ -1327,6 +1332,91 @@ const readJson = async (profile, name) => {
     assert.doesNotMatch(await page.locator('#prompt').inputValue(), /Musique/);
     assert.equal(await page.locator('#dictate').getAttribute('aria-pressed'), 'false');
     await page.locator('#prompt').fill('');
+
+    // Refonte : régénérer la dernière réponse (même question renvoyée, une seule réponse gardée).
+    const requestCount = () => app.evaluate(() => global.requests.length);
+    const waitNewRequest = async (count) => {
+      for (let i = 0; i < 200 && (await requestCount()) === count; i++)
+        await page.waitForTimeout(100);
+      await page.waitForFunction(() => !document.querySelector('#send').disabled);
+    };
+    const messagesBefore = await page.locator('#messages .message').count();
+    let sent = await requestCount();
+    await page
+      .locator('.message.assistant')
+      .last()
+      .getByRole('button', { name: 'Régénérer la réponse' })
+      .click();
+    await waitNewRequest(sent);
+    request = await lastRequest();
+    assert.match(request.messages.map((m) => m.content).join('\n'), /Quelle pluie en juillet/);
+    assert.equal(await page.locator('#messages .message').count(), messagesBefore);
+    // Modifier la dernière question : elle revient dans la zone de saisie, la fin est retirée.
+    await page
+      .locator('.message.user')
+      .last()
+      .getByRole('button', { name: 'Modifier la question' })
+      .click();
+    assert.equal(await page.locator('#prompt').inputValue(), 'Quelle pluie en juillet ?');
+    assert.equal(await page.locator('#messages .message').count(), messagesBefore - 2);
+    sent = await requestCount();
+    await page.locator('#send').click();
+    await waitNewRequest(sent);
+    assert.equal(await page.locator('#messages .message').count(), messagesBefore);
+    // Épingler une conversation : groupe « Épinglées » en tête, gardé dans le fichier.
+    await page.locator('#history .history-row').last().locator('.history-pin').click();
+    await page.waitForFunction(
+      () => document.querySelector('#history .history-group')?.textContent === 'Épinglées',
+    );
+    await settleWrites();
+    assert.equal((await readJson(profile, 'conversations.json')).filter((c) => c.pinned).length, 1);
+    await page.locator('#history .history-pin[aria-pressed="true"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('#history .history-group')?.textContent !== 'Épinglées',
+    );
+    // Palette ⌘K : retrouve une conversation par son texte et l'ouvre avec Entrée.
+    const paletteKey = process.platform === 'darwin' ? 'Meta+K' : 'Control+K';
+    await page.locator('#new').click();
+    await page.keyboard.press(paletteKey);
+    await page.waitForFunction(() => !document.querySelector('#palette').hidden);
+    await page.locator('#palette-input').fill('pluie JUILLET');
+    // Trouvée par le texte de ses messages (son titre est sa première question).
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#palette-list .palette-group')?.textContent === 'Conversations' &&
+        document.querySelector('.palette-item[aria-selected="true"]'),
+    );
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('#palette').hidden);
+    assert.match(await page.locator('#messages').textContent(), /Quelle pluie en juillet/);
+    // Palette : une page par son nom, puis Échap ferme sans rien faire.
+    await page.keyboard.press(paletteKey);
+    await page.locator('#palette-input').fill('réglages des modèles');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.body.dataset.view === 'settings');
+    await page.keyboard.press(paletteKey);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('#palette').hidden);
+    assert.equal(await page.evaluate(() => document.body.dataset.view), 'settings');
+    // Styles de réponse : « Précis » remplit température, Top P et Top K.
+    await page.locator('[data-preset="precis"]').click();
+    assert.equal(await page.locator('[name=temperature]').inputValue(), '0.2');
+    assert.equal(await page.locator('[name=top_k]').inputValue(), '20');
+    assert.equal(await page.locator('[data-preset="precis"]').getAttribute('aria-pressed'), 'true');
+    await page.locator('[name=temperature]').fill('0.5');
+    assert.equal(
+      await page.locator('[data-preset="precis"]').getAttribute('aria-pressed'),
+      'false',
+    );
+    // Accueil : la demande écrite ouvre une conversation et part tout de suite.
+    await page.locator('#home-tab').click();
+    sent = await requestCount();
+    await page.locator('#home-prompt').fill('Bonjour depuis l’accueil');
+    await page.keyboard.press('Enter');
+    await waitNewRequest(sent);
+    assert.equal(await page.evaluate(() => document.body.dataset.view), 'chat');
+    request = await lastRequest();
+    assert.match(request.messages.at(-1).content, /Bonjour depuis l’accueil/);
 
     // Recherche dans les conversations : par le texte des messages, sans tenir compte des accents.
     await page.locator('#history-search').fill('PLUIE juillet');
@@ -1839,7 +1929,7 @@ const readJson = async (profile, name) => {
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil), aucune erreur JS.',
     );
   } finally {
     await app?.close();

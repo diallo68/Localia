@@ -197,12 +197,14 @@ for (const button of $('search-kinds').querySelectorAll('button'))
     guard(runSearch)();
   };
 $('search-tab').onclick = () => openSearch();
-// ⌘K (Ctrl+K hors macOS) : ouvre la recherche depuis n'importe quel écran.
+// ⌘⇧F (Ctrl+Maj+F hors macOS) : ouvre la recherche depuis n'importe quel écran ; ⌘K ouvre la
+// palette, qui propose aussi cette recherche.
 document.addEventListener('keydown', (event) => {
   if (
     (ON_MAC ? event.metaKey : event.ctrlKey) &&
+    event.shiftKey &&
     !event.altKey &&
-    event.key.toLowerCase() === 'k'
+    event.key.toLowerCase() === 'f'
   ) {
     event.preventDefault();
     openSearch();

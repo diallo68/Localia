@@ -151,7 +151,16 @@ const iso = (minutesAgo) => new Date(now - minutesAgo * 60000).toISOString();
     );
     await page.waitForSelector('.project-doc');
 
+    // ⌘K ouvre la palette, qui propose la recherche dans tout le contenu ; ⌘⇧F l'ouvre directement.
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
+    await page.locator('#palette-input').fill('dalaba');
+    await page
+      .locator('#palette-list li', { hasText: 'dans les conversations, notes et documents' })
+      .click();
+    await page.waitForFunction(() => !document.querySelector('#search-view').hidden);
+    assert.equal(await page.locator('#search-input').inputValue(), 'dalaba');
+    await page.locator('#bench-nav').click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+F' : 'Control+Shift+F');
     await page.waitForFunction(() => !document.querySelector('#search-view').hidden);
     await page.locator('#search-input').fill('dalaba');
     await page.waitForFunction(() =>

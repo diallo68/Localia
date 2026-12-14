@@ -449,3 +449,13 @@ const records = [1, 2].map((rep) => ({
 }));
 write('comparisons.json', records);
 console.log('profil de démonstration prêt :', dir);
+
+// Preuve locale : échanges avec le modèle sur cet ordinateur ces 30 derniers jours (jours
+// comptés depuis la génération du profil, que le tableau de bord lit sur 30 jours glissants).
+const conversations = {};
+for (let d = 0; d < 30; d++) {
+  const day = new Date(Date.now() - d * 86400e3).toISOString().slice(0, 10);
+  const weekend = [0, 6].includes(new Date(day + 'T12:00:00Z').getUTCDay());
+  conversations[day] = Math.round((weekend ? 2 : 9) + rand() * (weekend ? 3 : 14));
+}
+write('reseau.json', { local: conversations, conversations, internet: [] });

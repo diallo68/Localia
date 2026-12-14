@@ -843,7 +843,7 @@ function messageNode(message, question) {
   node.className = 'message ' + message.role;
   const label = document.createElement('strong');
   label.className = 'author';
-  label.textContent = message.role === 'user' ? 'Vous' : 'Localia';
+  label.textContent = message.role === 'user' ? tr('Vous') : 'Localia';
   // Réponses anciennes, enregistrées sans leur modèle : celui de la conversation.
   const model = message.role === 'assistant' && (message.model || current?.model);
   if (model) {

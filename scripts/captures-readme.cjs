@@ -30,6 +30,16 @@ const out = path.join(__dirname, '..', 'docs', lang === 'en' ? 'en' : '');
       localStorage.clear();
     } catch {}
   });
+  // Localia s'ouvre en mode simple, domaine « Général » : les captures montrent le mode avancé
+  // et le métier du profil de démonstration (finance).
+  await page.waitForFunction(() => document.body.dataset.mode === 'simple', null, {
+    timeout: 20000,
+  });
+  await page.evaluate(async () => {
+    settings = await window.localia.saveSettings({ ...settings, metier: 'finance' });
+    applyMetier();
+    $('mode-switch').click();
+  });
   await page.waitForFunction(() => document.body.dataset.view === 'home', null, { timeout: 20000 });
   await page.waitForTimeout(2500);
   const shot = async (name) => {
@@ -39,8 +49,16 @@ const out = path.join(__dirname, '..', 'docs', lang === 'en' ? 'en' : '');
   await page.evaluate(() => renderHome());
   await shot('home.png');
   await page.locator('#history button[data-id="demo-c1"]').click();
-  await page.evaluate(() => setChatPanel(true));
+  // Conversation avec son projet : l'onglet Projet du panneau montre objectif et étapes.
+  await page.evaluate(() => {
+    setChatPanel(true);
+    const select = document.querySelector('#project');
+    select.value = select.options[1]?.value || '';
+    select.dispatchEvent(new Event('change'));
+  });
+  await page.locator('#chat-tab-project').click();
   await shot('chat.png');
+  await page.locator('#chat-tab-settings').click();
   await page.locator('#bench-nav').click();
   await page.locator('#benchmark-tab').click();
   await page.waitForTimeout(1500);

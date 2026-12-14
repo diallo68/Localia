@@ -136,12 +136,14 @@ const PROOF_PURPOSES = {
   'page-web': ['Lecture d’une page web demandée', 'L’adresse de la page'],
   bloquee: ['Demande de la fenêtre bloquée', 'Rien (bloquée)'],
 };
-const bytesText = (n) =>
-  n >= 1e9
-    ? `${(n / 1e9).toFixed(1)} Go`
+const bytesText = (n) => {
+  const [go, mo, ko] = isEnglish() ? ['GB', 'MB', 'KB'] : ['Go', 'Mo', 'Ko'];
+  return n >= 1e9
+    ? `${(n / 1e9).toFixed(1)} ${go}`
     : n >= 1e6
-      ? `${Math.round(n / 1e6)} Mo`
-      : `${Math.max(1, Math.round(n / 1e3))} Ko`;
+      ? `${Math.round(n / 1e6)} ${mo}`
+      : `${Math.max(1, Math.round(n / 1e3))} ${ko}`;
+};
 const proofTotal = (table) => Object.values(table).reduce((a, b) => a + b, 0);
 async function showProof() {
   const proof = await window.localia.privacyProof();

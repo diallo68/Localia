@@ -792,6 +792,14 @@ function answerActions(message, question, content, last) {
     () => addToMemory(message.content, question?.content, message),
     'remember',
   );
+  if (current?.projectId && /^\s*(?:\d+[.)]|[-*•])\s+\S/m.test(message.content))
+    iconAction(
+      bar,
+      'check',
+      'Ajouter aux étapes du projet',
+      () => addStepsFromAnswer(bar.closest('.message')),
+      'add-steps',
+    );
   const speed = statsText(message.stats);
   if (speed) bar.append(element('span', 'answer-stats', speed));
   return bar;
@@ -1903,7 +1911,9 @@ window.localia.onProgress(({ kind, data }) => {
   }
   if (kind === 'memory') {
     runNotice(
-      `Mémoire du projet « ${data.project} » transmise : ${data.notes.length} note(s)${data.partial ? ', les plus proches de la question' : ''} (${data.notes.map((n) => n.title).join(', ')}).`,
+      data.notes.length
+        ? `Mémoire du projet « ${data.project} » transmise : ${data.notes.length} note(s)${data.partial ? ', les plus proches de la question' : ''} (${data.notes.map((n) => n.title).join(', ')})${data.frame ? ', avec l’objectif, les étapes et les décisions' : ''}.`
+        : `Objectif, étapes et décisions du projet « ${data.project} » transmis.`,
     );
   }
   if (kind === 'photo-text')

@@ -1638,7 +1638,12 @@ handle('run', async (kind, payload) => {
         if (memory)
           send({
             kind: 'memory',
-            data: { project: project.name, notes: memory.notes, partial: memory.partial },
+            data: {
+              project: project.name,
+              notes: memory.notes,
+              partial: memory.partial,
+              frame: memory.frame,
+            },
           });
       }
       // Fichiers joints (consignes, code, portrait des tableaux), au plus 5.

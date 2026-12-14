@@ -478,6 +478,68 @@ const readJson = async (profile, name) => {
     assert.doesNotMatch(await cited.textContent(), /présentation\.pptx/);
     await cited.locator('.citation').nth(2).click();
     await sources.locator('li[data-n="3"].flash').waitFor();
+    // Projet par objectif : objectif et échéance, étapes cochées, décisions, chronologie.
+    await page.locator('#projects-tab').click();
+    await page.locator('#project-objective').fill('Soutenir la thèse en juin');
+    await page.locator('#project-due').fill('2099-06-30');
+    await page.locator('#project-due').dispatchEvent('change');
+    for (const step of ['Rédiger le chapitre 3', 'Relire la bibliographie']) {
+      await page.locator('#step-text').fill(step);
+      await page.locator('#step-text').press('Enter');
+    }
+    await page.waitForFunction(() => document.querySelectorAll('.plan-step').length === 2);
+    await page.locator('.plan-step input').first().check();
+    await page.waitForFunction(
+      () => document.querySelector('#project-progress-label').textContent === '1 sur 2 · 50 %',
+    );
+    await page.locator('#decision-text').fill('Garder ResNet-50 pour la détection');
+    await page.locator('#decision-text').press('Enter');
+    await page.waitForFunction(() =>
+      document
+        .querySelector('#project-timeline')
+        .textContent.includes('Décision : Garder ResNet-50'),
+    );
+    assert.match(await page.locator('#project-timeline').textContent(), /Étape terminée : Rédiger/);
+    assert.match(await page.locator('#project-due-label').textContent(), /^Échéance : /);
+    await settleWrites();
+    let plan = (await readJson(profile, 'projects.json'))[0];
+    assert.equal(plan.objective, 'Soutenir la thèse en juin');
+    assert.equal(plan.dueDate, '2099-06-30');
+    assert.deepEqual(
+      plan.steps.map((st) => st.done),
+      [true, false],
+    );
+    assert.equal(plan.decisions.length, 1);
+    assert.match(await page.locator('.project-row').first().textContent(), /1\/2 étape\(s\)/);
+    // L'IA propose les étapes ; sa liste devient des étapes du projet (sans doublon).
+    await app.evaluate(() => {
+      global.chatReply = '1. Relire la bibliographie\n2. Préparer les diapositives\n3. Répéter';
+    });
+    await page.locator('#project-plan-steps').click();
+    await page.waitForFunction(() => document.body.dataset.view === 'chat');
+    request = await lastRequest();
+    assert.match(request.messages.at(-1).content, /Propose les étapes .*Soutenir la thèse en juin/);
+    // Objectif, avancement et décisions envoyés au modèle avec la mémoire du projet.
+    assert.match(request.messages[0].content, /Objectif : Soutenir la thèse en juin/);
+    assert.match(request.messages[0].content, /Étapes \(1 sur 2 faites\)/);
+    assert.match(request.messages[0].content, /Garder ResNet-50/);
+    await app.evaluate(() => {
+      delete global.chatReply;
+    });
+    await page
+      .locator('.message.assistant')
+      .last()
+      .getByRole('button', { name: 'Ajouter aux étapes du projet' })
+      .click();
+    await page.waitForFunction(() =>
+      document.querySelector('#notice').textContent.includes('2 étape(s) ajoutée(s)'),
+    );
+    await settleWrites();
+    plan = (await readJson(profile, 'projects.json'))[0];
+    assert.deepEqual(
+      plan.steps.map((st) => st.text),
+      ['Rédiger le chapitre 3', 'Relire la bibliographie', 'Préparer les diapositives', 'Répéter'],
+    );
     await page.locator('#projects-tab').click();
     await fs.rm(projectFiles, { recursive: true, force: true });
     page.once('dialog', (dialog) => dialog.accept());
@@ -1940,7 +2002,7 @@ const readJson = async (profile, name) => {
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif), aucune erreur JS.',
     );
   } finally {
     await app?.close();

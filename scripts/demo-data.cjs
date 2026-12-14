@@ -146,6 +146,38 @@ write('projects.json', [
       'Confirmer le montant de l’aide régionale pour le four',
       'Confirm the amount of the regional grant for the oven',
     ),
+    objective: t(
+      'Présenter le bilan 2025 et le plan de financement du four à la banque.',
+      'Present the 2025 report and the oven financing plan to the bank.',
+    ),
+    dueDate: new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10),
+    steps: [
+      [t('Rassembler les relevés bancaires', 'Gather the bank statements'), 9],
+      [t('Vérifier les chiffres clés du bilan', 'Check the key figures of the report'), 6],
+      [t('Comparer trois devis de four', 'Compare three oven quotes'), 3],
+      [t('Rédiger la synthèse pour la banque', 'Write the summary for the bank')],
+      [t('Préparer le rendez-vous', 'Prepare the meeting')],
+    ].map(([text, days], i) => ({
+      id: 's' + i,
+      text,
+      done: days !== undefined,
+      doneAt: days !== undefined ? iso(days * 24) : undefined,
+    })),
+    decisions: [
+      {
+        id: 'd1',
+        text: t(
+          'Four à sole plutôt que four rotatif : moins cher à l’usage.',
+          'Deck oven rather than rack oven: cheaper to run.',
+        ),
+        createdAt: iso(96),
+      },
+      {
+        id: 'd2',
+        text: t('Demander un prêt sur 7 ans.', 'Ask for a 7-year loan.'),
+        createdAt: iso(48),
+      },
+    ],
     createdAt: iso(400),
     notes: [
       {

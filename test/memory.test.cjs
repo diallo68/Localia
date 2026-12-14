@@ -91,3 +91,55 @@ test('propositions de notes : décisions et définitions écrites par l’utilis
   );
   assert.deepEqual(memoryProposals('Quelle pluie en juillet à Dalaba ?'), []);
 });
+
+// Projets par objectif : objectif, échéance, étapes cochées, décisions datées.
+const framed = {
+  id: 'p2',
+  name: 'Bilan 2025',
+  objective: 'Présenter le bilan à la banque',
+  dueDate: '2027-01-15',
+  steps: [
+    { id: 's1', text: 'Rassembler les relevés', done: true, doneAt: '2026-12-01T10:00:00Z' },
+    { id: 's2', text: 'Rédiger la synthèse', done: false },
+  ],
+  decisions: [{ id: 'd1', text: 'Prêt sur 7 ans plutôt que 5', createdAt: '2026-12-02T09:00:00Z' }],
+  notes: [],
+};
+
+test('projet par objectif : champs vérifiés, anciens projets sans objectif acceptés', () => {
+  const [p] = normalizeProjects([framed]);
+  assert.equal(p.objective, 'Présenter le bilan à la banque');
+  assert.equal(p.dueDate, '2027-01-15');
+  assert.deepEqual(
+    p.steps.map((s) => [s.text, s.done]),
+    [
+      ['Rassembler les relevés', true],
+      ['Rédiger la synthèse', false],
+    ],
+  );
+  assert.equal(p.decisions[0].text, 'Prêt sur 7 ans plutôt que 5');
+  const [old] = normalizeProjects([{ id: 'x', name: 'Ancien' }]);
+  assert.deepEqual([old.objective, old.dueDate, old.steps, old.decisions], ['', '', [], []]);
+  assert.throws(() => normalizeProjects([{ ...framed, dueDate: '15/01/2027' }]), /Échéance/);
+  assert.throws(
+    () => normalizeProjects([{ ...framed, steps: [{ id: 's', text: ' ' }] }]),
+    /étape ne peut pas être vide/,
+  );
+  assert.throws(
+    () => normalizeProjects([{ ...framed, decisions: [{ id: 'd', text: '' }] }]),
+    /décision ne peut pas être vide/,
+  );
+});
+
+test('projet par objectif : objectif, avancement et décisions envoyés au modèle, même sans note', () => {
+  const memory = buildMemory(framed, 'Où en est-on ?');
+  assert.match(memory.text, /Objectif : Présenter le bilan à la banque/);
+  assert.match(memory.text, /Échéance : 2027-01-15/);
+  assert.match(
+    memory.text,
+    /Étapes \(1 sur 2 faites\) :\n- \[x\] Rassembler les relevés\n- \[ \] Rédiger la synthèse/,
+  );
+  assert.match(memory.text, /Décisions prises :\n- 2026-12-02 : Prêt sur 7 ans plutôt que 5/);
+  assert.deepEqual(memory.notes, []);
+  assert.equal(memory.partial, false);
+});

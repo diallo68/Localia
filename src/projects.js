@@ -49,11 +49,14 @@ function renderProjects() {
     const when = typeof lastActivity === 'function' ? shortDate(lastActivity(p)) : '';
     button.append(
       element('strong', 'project-name', p.name),
-      element('span', 'project-description muted', p.description || ''),
+      element('span', 'project-description muted', p.objective || p.description || ''),
       element(
         'small',
         'project-meta',
         [
+          (p.steps || []).length
+            ? `${p.steps.filter((x) => x.done).length}/${p.steps.length} étape(s)`
+            : '',
           `${(p.documents || []).length} document(s)`,
           `${p.notes.length} note(s)`,
           `${talks} conversation(s)`,
@@ -63,6 +66,15 @@ function renderProjects() {
           .join(' · '),
       ),
     );
+    if (p.steps?.length) {
+      const bar = document.createElement('progress');
+      bar.max = p.steps.length;
+      bar.value = p.steps.filter((x) => x.done).length;
+      bar.setAttribute('aria-hidden', 'true');
+      button.append(bar);
+    }
+    const due = dueText(p.dueDate);
+    if (due) button.append(element('span', 'project-due ' + due.level, due.text));
     button.type = 'button';
     button.onclick = () => {
       openProjectId = p.id;
@@ -86,6 +98,7 @@ function renderProjects() {
     (size > MEMORY_BUDGET
       ? ` Au-delà de ${MEMORY_BUDGET.toLocaleString('fr-FR')}, seules les notes les plus proches de chaque question sont envoyées au modèle.`
       : ` Tout est envoyé au modèle (limite : ${MEMORY_BUDGET.toLocaleString('fr-FR')} caractères).`);
+  renderProjectPlan(project);
   renderProjectDocuments(project);
   showReader();
   const notes = $('notes-list');
@@ -131,6 +144,199 @@ function renderProjects() {
   }
 }
 
+// --- Projet par objectif : échéance, étapes, décisions, chronologie ----------------------------
+const DAY_MS = 86400000;
+function dueText(date) {
+  if (!date) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((new Date(date + 'T00:00:00') - today) / DAY_MS);
+  const label = new Date(date + 'T00:00:00').toLocaleDateString(isEnglish() ? 'en-GB' : 'fr-FR', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  if (days < 0) return { level: 'late', text: `Échéance dépassée (${label})` };
+  if (days === 0) return { level: 'soon', text: 'Échéance aujourd’hui' };
+  if (days <= 7) return { level: 'soon', text: `Échéance dans ${days} jour(s)` };
+  return { level: '', text: `Échéance : ${label}` };
+}
+// Évènements du projet, du plus récent au plus ancien.
+function projectTimeline(project) {
+  const events = [
+    { at: project.createdAt, icon: 'folder', text: 'Projet créé' },
+    ...(project.documents || []).map((d) => ({
+      at: d.addedAt,
+      icon: 'file',
+      text: `Document ajouté : ${d.name}`,
+    })),
+    ...project.notes.map((n) => ({
+      at: n.createdAt,
+      icon: 'pencil',
+      text: `Note : ${n.title || 'Note'}`,
+    })),
+    ...(project.decisions || []).map((d) => ({
+      at: d.createdAt,
+      icon: 'check',
+      text: `Décision : ${d.text}`,
+    })),
+    ...(project.steps || [])
+      .filter((st) => st.done && st.doneAt)
+      .map((st) => ({ at: st.doneAt, icon: 'check', text: `Étape terminée : ${st.text}` })),
+    ...conversations
+      .filter((c) => c.projectId === project.id && c.messages.length)
+      .map((c) => ({ at: c.updatedAt, icon: 'message', text: `Conversation : ${c.title}` })),
+  ];
+  return events
+    .filter((e) => e.at)
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    .slice(0, 30);
+}
+function renderProjectPlan(project) {
+  const steps = project.steps || (project.steps = []);
+  const decisions = project.decisions || (project.decisions = []);
+  if (document.activeElement !== $('project-objective'))
+    $('project-objective').value = project.objective || '';
+  if (document.activeElement !== $('project-due')) $('project-due').value = project.dueDate || '';
+  const due = dueText(project.dueDate);
+  $('project-due-label').textContent = due ? due.text : '';
+  $('project-due-label').className = 'plan-due ' + (due?.level || '');
+  const done = steps.filter((st) => st.done).length;
+  $('project-progress').hidden = !steps.length;
+  $('project-progress').max = steps.length || 1;
+  $('project-progress').value = done;
+  $('project-progress-label').textContent = steps.length
+    ? `${done} sur ${steps.length} · ${Math.round((done / steps.length) * 100)} %`
+    : '';
+  const list = $('project-steps');
+  list.replaceChildren();
+  if (!steps.length)
+    list.append(element('li', 'plan-empty muted', 'Découpez l’objectif en étapes à cocher.'));
+  for (const st of steps) {
+    const li = element('li', 'plan-step' + (st.done ? ' done' : ''));
+    const label = element('label', 'check');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = st.done;
+    box.onchange = guard(async () => {
+      st.done = box.checked;
+      st.doneAt = box.checked ? new Date().toISOString() : undefined;
+      await persistProjects();
+    });
+    label.append(box, document.createTextNode(' ' + st.text));
+    const remove = element('button', 'plan-remove icon-only');
+    remove.type = 'button';
+    remove.append(iconNode('trash'));
+    remove.setAttribute('aria-label', `Retirer l’étape « ${st.text} »`);
+    remove.onclick = guard(async () => {
+      project.steps = steps.filter((x) => x !== st);
+      await persistProjects();
+    });
+    li.append(label, remove);
+    list.append(li);
+  }
+  const decided = $('project-decisions');
+  decided.replaceChildren();
+  if (!decisions.length)
+    decided.append(
+      element('li', 'plan-empty muted', 'Gardez ici les choix faits : le modèle les respectera.'),
+    );
+  for (const d of [...decisions].reverse()) {
+    const li = element('li', 'plan-decision');
+    const body = element('div', '');
+    body.append(element('span', '', d.text), element('small', 'muted', shortDate(d.createdAt)));
+    const remove = element('button', 'plan-remove icon-only');
+    remove.type = 'button';
+    remove.append(iconNode('trash'));
+    remove.setAttribute('aria-label', 'Retirer la décision');
+    remove.onclick = guard(async () => {
+      if (!confirm('Retirer cette décision ?')) return;
+      project.decisions = decisions.filter((x) => x !== d);
+      await persistProjects();
+    });
+    li.append(body, remove);
+    decided.append(li);
+  }
+  const timeline = $('project-timeline');
+  timeline.replaceChildren();
+  for (const e of projectTimeline(project)) {
+    const li = element('li', '');
+    li.append(
+      iconNode(e.icon),
+      element('span', '', e.text),
+      element('small', 'muted', shortDate(e.at)),
+    );
+    timeline.append(li);
+  }
+}
+// Objectif et échéance enregistrés dès qu'on quitte le champ.
+for (const id of ['project-objective', 'project-due'])
+  $(id).onchange = guard(async () => {
+    const project = projectById(openProjectId);
+    if (!project) return;
+    project.objective = $('project-objective').value.trim();
+    project.dueDate = $('project-due').value;
+    await persistProjects();
+  });
+$('step-form').onsubmit = guard(async (event) => {
+  event.preventDefault();
+  const project = projectById(openProjectId);
+  const text = $('step-text').value.trim();
+  if (!project || !text) return;
+  (project.steps ||= []).push({ id: crypto.randomUUID(), text, done: false });
+  $('step-text').value = '';
+  await persistProjects();
+  $('step-text').focus();
+});
+$('decision-form').onsubmit = guard(async (event) => {
+  event.preventDefault();
+  const project = projectById(openProjectId);
+  const text = $('decision-text').value.trim();
+  if (!project || !text) return;
+  (project.decisions ||= []).push({
+    id: crypto.randomUUID(),
+    text,
+    createdAt: new Date().toISOString(),
+  });
+  $('decision-text').value = '';
+  await persistProjects();
+});
+// L'IA propose les étapes : conversation du projet, liste à ajouter depuis la réponse.
+$('project-plan-steps').onclick = () => {
+  const project = projectById(openProjectId);
+  if (!project) return;
+  const goal = $('project-objective').value.trim() || project.objective || project.name;
+  $('project-ask').click();
+  $('prompt').value =
+    `Propose les étapes pour atteindre cet objectif : « ${goal} »` +
+    (project.dueDate ? `, avant le ${project.dueDate}` : '') +
+    '. Réponds par une liste numérotée de 4 à 8 étapes courtes et concrètes, une par ligne, sans sous-étapes.';
+  $('composer').requestSubmit();
+};
+// Éléments de la liste d'une réponse (premier niveau), ajoutés comme étapes du projet.
+async function addStepsFromAnswer(node) {
+  const project = projectById(current?.projectId || $('project').value);
+  if (!project) {
+    notice('Cette conversation n’est reliée à aucun projet.');
+    return;
+  }
+  const items = [...node.querySelectorAll('.markdown li')]
+    .filter((li) => !li.parentElement.closest('li'))
+    .map((li) => li.textContent.replace(/\s+/g, ' ').trim().slice(0, 300))
+    .filter(Boolean)
+    .slice(0, 20);
+  if (!items.length) {
+    notice('Aucune liste dans cette réponse : rien à ajouter.');
+    return;
+  }
+  project.steps ||= [];
+  const known = new Set(project.steps.map((st) => st.text.toLowerCase()));
+  const fresh = items.filter((t) => !known.has(t.toLowerCase()));
+  for (const text of fresh) project.steps.push({ id: crypto.randomUUID(), text, done: false });
+  await persistProjects();
+  notice(`${fresh.length} étape(s) ajoutée(s) au projet « ${project.name} ».`);
+}
+
 function resetNoteForm() {
   editingNoteId = null;
   $('note-form').reset();
@@ -151,6 +357,10 @@ $('project-form').onsubmit = guard(async (event) => {
     name,
     description: '',
     createdAt: new Date().toISOString(),
+    objective: '',
+    dueDate: '',
+    steps: [],
+    decisions: [],
     notes: [],
     documents: [],
   };
@@ -164,6 +374,8 @@ $('project-save').onclick = guard(async () => {
   if (!project) return;
   project.name = $('project-title').value.trim() || project.name;
   project.description = $('project-description').value.trim();
+  project.objective = $('project-objective').value.trim();
+  project.dueDate = $('project-due').value;
   await persistProjects();
   notice('');
 });

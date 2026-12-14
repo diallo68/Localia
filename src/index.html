@@ -950,6 +950,55 @@
               <div id="project-recent-docs" class="overview-list"></div>
             </section>
           </div>
+          <div class="project-plan">
+            <section class="plan-card" aria-labelledby="plan-goal-title">
+              <div class="plan-head">
+                <h3 id="plan-goal-title">Objectif</h3>
+                <span id="project-due-label" class="plan-due"></span>
+              </div>
+              <label class="sr-only" for="project-objective">Objectif du projet</label>
+              <textarea
+                id="project-objective"
+                rows="2"
+                maxlength="1000"
+                placeholder="Ce que ce projet doit produire, et pour qui (ex. : dossier de prêt à remettre à la banque)"
+              ></textarea>
+              <div class="plan-due-row">
+                <label for="project-due">Échéance</label><input id="project-due" type="date" />
+              </div>
+              <div class="plan-head">
+                <h3>Étapes</h3>
+                <span id="project-progress-label" class="muted"></span>
+              </div>
+              <progress id="project-progress" max="1" value="0" hidden></progress>
+              <ul id="project-steps" class="plan-list"></ul>
+              <form id="step-form" class="plan-add">
+                <label class="sr-only" for="step-text">Nouvelle étape</label
+                ><input id="step-text" maxlength="300" placeholder="Ajouter une étape…" /><button
+                  type="submit"
+                >
+                  Ajouter
+                </button>
+              </form>
+              <button id="project-plan-steps" class="link" type="button">
+                Demander à l’IA de proposer les étapes
+              </button>
+            </section>
+            <section class="plan-card" aria-labelledby="plan-decisions-title">
+              <h3 id="plan-decisions-title">Décisions</h3>
+              <form id="decision-form" class="plan-add">
+                <label class="sr-only" for="decision-text">Nouvelle décision</label
+                ><input
+                  id="decision-text"
+                  maxlength="1000"
+                  placeholder="Ce qui a été décidé, et pourquoi…"
+                /><button type="submit">Noter la décision</button>
+              </form>
+              <ul id="project-decisions" class="plan-list"></ul>
+              <h3>Chronologie</h3>
+              <ol id="project-timeline" class="timeline"></ol>
+            </section>
+          </div>
           <h3>Documents</h3>
           <div id="project-drop" class="project-drop">
             <button id="project-add-docs" class="primary" type="button">

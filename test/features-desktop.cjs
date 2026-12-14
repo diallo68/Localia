@@ -1808,6 +1808,32 @@ const readJson = async (profile, name) => {
     // Métier Santé : anonymisation avant l'envoi (repérage + liste personnelle), réponse remise
     // en clair, étiquettes gardées avec la conversation ; consigne de métier envoyée.
     await page.locator('#security-tab').click();
+    // Preuve locale : échanges avec le modèle comptés, connexions à Internet détaillées.
+    await page.waitForFunction(() => document.querySelector('#proof-title').textContent);
+    assert.ok(Number((await page.locator('#proof-local').textContent()).replace(/\D/g, '')) > 5);
+    await app.evaluate(() =>
+      fetch('https://api.openalex.org/works?search=texte-secret').catch(() => {}),
+    );
+    await page.locator('#proof-refresh').click();
+    await page.waitForFunction(() =>
+      document.querySelector('#proof-connections').textContent.includes('api.openalex.org'),
+    );
+    const proofRow = await page.locator('.proof-table tr').nth(1).textContent();
+    assert.match(
+      proofRow,
+      /api\.openalex\.orgRecherche bibliographique en ligneLe texte de la recherche/,
+    );
+    assert.doesNotMatch(await page.locator('#proof').textContent(), /texte-secret/);
+    assert.match(
+      await page.locator('#proof-lead').textContent(),
+      /ont transmis un texte que vous avez saisi/,
+    );
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.locator('#proof-clear').click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#proof-title').textContent === 'Rien n’a quitté cet ordinateur.',
+    );
     await page.locator('#mask-words').fill('Clinique Pasteur');
     await page.locator('#mask-save').click();
     await page.waitForFunction(() =>
@@ -2128,7 +2154,7 @@ const readJson = async (profile, name) => {
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale), aucune erreur JS.',
     );
   } finally {
     await app?.close();

@@ -124,9 +124,181 @@ $('settings-tab').onclick = () => openSettings($('settings-model').value || $('m
 // « Confidentialité et sécurité » : stockage local, chiffrement, connexions autorisées.
 $('security-tab').onclick = () => {
   view('security');
+  showProof().catch((error) => notice(error.message));
   showPrivacy().catch((error) => notice(error.message));
   showRemote().catch((error) => notice(error.message));
 };
+// --- Preuve locale : ce qui est sorti de l'ordinateur, d'après le journal réseau ----------------
+const PROOF_PURPOSES = {
+  bibliographie: ['Recherche bibliographique en ligne', 'Le texte de la recherche'],
+  'mises-a-jour': ['Vérification des mises à jour', 'Rien (liste publique des versions lue)'],
+  telechargement: ['Téléchargement d’un modèle', 'Rien'],
+  'page-web': ['Lecture d’une page web demandée', 'L’adresse de la page'],
+  bloquee: ['Demande de la fenêtre bloquée', 'Rien (bloquée)'],
+};
+const bytesText = (n) =>
+  n >= 1e9
+    ? `${(n / 1e9).toFixed(1)} Go`
+    : n >= 1e6
+      ? `${Math.round(n / 1e6)} Mo`
+      : `${Math.max(1, Math.round(n / 1e3))} Ko`;
+const proofTotal = (table) => Object.values(table).reduce((a, b) => a + b, 0);
+async function showProof() {
+  const proof = await window.localia.privacyProof();
+  const internet = proof.internet;
+  const sentContent = internet.filter((e) => ['recherche', 'adresse'].includes(e.sent)).length;
+  $('proof-title').textContent = !internet.length
+    ? 'Rien n’a quitté cet ordinateur.'
+    : `${internet.length} connexion(s) à Internet, détaillées ci-dessous.`;
+  $('proof-lead').textContent = !internet.length
+    ? 'Aucune connexion à Internet en 30 jours : conversations, documents et projets sont restés ici.'
+    : sentContent
+      ? `Vos conversations et vos documents sont restés sur cet ordinateur. ${sentContent} connexion(s) ont transmis un texte que vous avez saisi : une recherche ou une adresse.`
+      : 'Vos conversations et vos documents sont restés sur cet ordinateur : ces connexions n’ont transmis aucun de vos textes.';
+  $('proof-local').textContent = proofTotal(proof.conversations).toLocaleString('fr-FR');
+  $('proof-internet').textContent = String(internet.length);
+  $('proof-size').textContent = bytesText(proof.dataBytes);
+  renderProofChart(proof);
+  const box = $('proof-connections');
+  box.replaceChildren();
+  if (!internet.length)
+    box.append(element('p', 'muted', 'Aucune : rien n’a quitté cet ordinateur.'));
+  else {
+    const table = element('table', 'proof-table');
+    const head = element('tr', '');
+    for (const title of ['Date', 'Destination', 'Raison', 'Envoyé'])
+      head.append(element('th', '', title));
+    table.append(head);
+    for (const e of internet.slice(0, 50)) {
+      const [why, sent] = PROOF_PURPOSES[e.purpose] || ['Autre', '—'];
+      const row = element('tr', e.purpose === 'bloquee' ? 'blocked' : '');
+      row.append(
+        element('td', '', shortDate(e.at)),
+        element('td', '', e.host + (e.via === 'ollama' ? ' (par Ollama)' : '')),
+        element('td', '', why + (e.detail ? ` : ${e.detail}` : '')),
+        element('td', '', e.sent === 'nom-du-modele' ? 'Le nom du modèle' : sent),
+      );
+      table.append(row);
+    }
+    box.append(table);
+    if (internet.length > 50)
+      box.append(element('p', 'muted', `Et ${internet.length - 50} autre(s), plus ancienne(s).`));
+  }
+  const list = $('proof-guarantees');
+  list.replaceChildren();
+  const fact = (ok, title, detail) => {
+    const item = element('li', ok ? 'ok' : 'warn');
+    item.append(
+      iconNode(ok ? 'check' : 'shield'),
+      element('strong', '', title),
+      element('span', 'muted', detail),
+    );
+    list.append(item);
+  };
+  fact(
+    true,
+    'Conversations traitées ici',
+    'Les questions, documents et réponses ne vont qu’au modèle installé sur cet ordinateur.',
+  );
+  fact(
+    true,
+    'Fenêtre sans accès à Internet',
+    'L’interface ne peut contacter aucun serveur : toute tentative est bloquée et apparaît ci-dessus.',
+  );
+  fact(
+    proof.encryption,
+    'Chiffrement des données',
+    proof.encryption
+      ? 'Activé : fichiers illisibles sans la clé de cet ordinateur.'
+      : 'Désactivé : activez-le plus bas.',
+  );
+  fact(
+    !proof.online,
+    'Recherche bibliographique en ligne',
+    proof.online
+      ? 'Activée : le texte de vos recherches part vers Crossref et OpenAlex.'
+      : 'Désactivée.',
+  );
+  fact(
+    true,
+    'Mises à jour',
+    proof.updates
+      ? 'Vérifiées au démarrage : seule la liste publique des versions est lue.'
+      : 'Vérification désactivée.',
+  );
+  fact(
+    !proof.remote,
+    'Accès depuis vos autres appareils',
+    proof.remote
+      ? `Activé sur le réseau local (${proof.devices} appareil(s) connu(s)).`
+      : 'Désactivé.',
+  );
+}
+// Échanges locaux par jour (barres) et connexions à Internet (points), sur 14 jours.
+function renderProofChart(proof) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const days = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400000);
+    days.push(d.toISOString().slice(0, 10));
+  }
+  const net = {};
+  for (const e of proof.internet) net[e.at.slice(0, 10)] = (net[e.at.slice(0, 10)] || 0) + 1;
+  const max = Math.max(1, ...days.map((d) => proof.conversations[d] || 0));
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 560 110');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute(
+    'aria-label',
+    tr('Échanges avec le modèle local et connexions à Internet, 14 derniers jours'),
+  );
+  days.forEach((day, i) => {
+    const x = 8 + i * 39.5;
+    const h = Math.round(((proof.conversations[day] || 0) / max) * 70);
+    const bar = document.createElementNS(NS, 'rect');
+    Object.entries({
+      x,
+      y: 80 - h,
+      width: 26,
+      height: Math.max(h, 2),
+      rx: 4,
+      class: 'proof-bar',
+    }).forEach(([k, v]) => bar.setAttribute(k, v));
+    const title = document.createElementNS(NS, 'title');
+    title.textContent = `${day} : ${proof.conversations[day] || 0} échange(s) avec le modèle local, ${net[day] || 0} connexion(s) à Internet`;
+    bar.append(title);
+    svg.append(bar);
+    if (net[day]) {
+      const dot = document.createElementNS(NS, 'circle');
+      Object.entries({ cx: x + 13, cy: 94, r: 5, class: 'proof-dot' }).forEach(([k, v]) =>
+        dot.setAttribute(k, v),
+      );
+      svg.append(dot);
+    }
+    if (i % 2 === 0 || i === 13) {
+      const label = document.createElementNS(NS, 'text');
+      Object.entries({ x: x + 13, y: 108, class: 'proof-label' }).forEach(([k, v]) =>
+        label.setAttribute(k, v),
+      );
+      label.textContent = day.slice(8) + '/' + day.slice(5, 7);
+      svg.append(label);
+    }
+  });
+  const legend = element('p', 'proof-legend muted');
+  legend.append(
+    element('span', 'proof-key local', 'Échanges sur cet ordinateur'),
+    element('span', 'proof-key net', 'Connexions à Internet'),
+  );
+  $('proof-chart').replaceChildren(svg, legend);
+}
+$('proof-refresh').onclick = guard(showProof);
+$('proof-open').onclick = guard(() => window.localia.openDataFolder());
+$('proof-clear').onclick = guard(async () => {
+  if (!confirm('Effacer le journal des connexions ? Les données de Localia ne sont pas touchées.'))
+    return;
+  await window.localia.privacyProofClear();
+  await showProof();
+});
 const securityState = {};
 function renderSecuritySummary() {
   const list = $('security-summary');

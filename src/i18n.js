@@ -1314,6 +1314,60 @@ const EN = {
   'Étapes du Benchmark': 'Benchmark steps',
   'Lancer une série': 'Run a series',
   'Résultats et notation': 'Results and grading',
+  // Preuve locale : journal des connexions, garanties.
+  'Preuve locale · 30 derniers jours': 'Local proof · last 30 days',
+  'échanges avec le modèle, sur cet ordinateur': 'exchanges with the model, on this computer',
+  'connexions à Internet': 'Internet connections',
+  'de données dans le dossier de Localia': 'of data in the Localia folder',
+  'Connexions à Internet': 'Internet connections',
+  'Ce qui est garanti': 'What is guaranteed',
+  'Ouvrir le dossier des données': 'Open the data folder',
+  'Effacer le journal': 'Clear the log',
+  'Rien n’a quitté cet ordinateur.': 'Nothing has left this computer.',
+  'Aucune connexion à Internet en 30 jours : conversations, documents et projets sont restés ici.':
+    'No Internet connection in 30 days: conversations, documents and projects stayed here.',
+  'Vos conversations et vos documents sont restés sur cet ordinateur : ces connexions n’ont transmis aucun de vos textes.':
+    'Your conversations and documents stayed on this computer: these connections sent none of your text.',
+  'Aucune : rien n’a quitté cet ordinateur.': 'None: nothing has left this computer.',
+  Date: 'Date',
+  Destination: 'Destination',
+  Raison: 'Reason',
+  Envoyé: 'Sent',
+  Rien: 'Nothing',
+  Autre: 'Other',
+  'Recherche bibliographique en ligne': 'Online bibliography search',
+  'Le texte de la recherche': 'The search text',
+  'Vérification des mises à jour': 'Update check',
+  'Rien (liste publique des versions lue)': 'Nothing (public release list read)',
+  'Téléchargement d’un modèle': 'Model download',
+  'Lecture d’une page web demandée': 'Requested web page read',
+  'L’adresse de la page': 'The page address',
+  'Demande de la fenêtre bloquée': 'Window request blocked',
+  'Rien (bloquée)': 'Nothing (blocked)',
+  'Le nom du modèle': 'The model name',
+  'Conversations traitées ici': 'Conversations processed here',
+  'Les questions, documents et réponses ne vont qu’au modèle installé sur cet ordinateur.':
+    'Questions, documents and answers only go to the model installed on this computer.',
+  'Fenêtre sans accès à Internet': 'Window without Internet access',
+  'L’interface ne peut contacter aucun serveur : toute tentative est bloquée et apparaît ci-dessus.':
+    'The interface cannot contact any server: any attempt is blocked and shown above.',
+  'Chiffrement des données': 'Data encryption',
+  'Activé : fichiers illisibles sans la clé de cet ordinateur.':
+    'On: files unreadable without this computer’s key.',
+  'Désactivé : activez-le plus bas.': 'Off: turn it on below.',
+  'Activée : le texte de vos recherches part vers Crossref et OpenAlex.':
+    'On: the text of your searches goes to Crossref and OpenAlex.',
+  'Désactivée.': 'Off.',
+  'Désactivé.': 'Off.',
+  'Mises à jour': 'Updates',
+  'Vérifiées au démarrage : seule la liste publique des versions est lue.':
+    'Checked at startup: only the public release list is read.',
+  'Vérification désactivée.': 'Check turned off.',
+  'Échanges sur cet ordinateur': 'Exchanges on this computer',
+  'Échanges avec le modèle local et connexions à Internet, 14 derniers jours':
+    'Exchanges with the local model and Internet connections, last 14 days',
+  'Effacer le journal des connexions ? Les données de Localia ne sont pas touchées.':
+    'Clear the connection log? Localia’s data is not affected.',
   // Recherche dans les documents : par le sens ou par les mots.
   'Chercher dans les documents': 'Search the documents',
   'Chercher dans les documents du projet': 'Search the project documents',
@@ -1779,6 +1833,21 @@ const EN_PATTERNS = [
   [/^Étape terminée : (.*)$/, 'Step done: $1'],
   [/^Conversation : (.*)$/, 'Conversation: $1'],
   [/^Note : (.*)$/, 'Note: $1'],
+  [
+    /^(\d+) connexion\(s\) à Internet, détaillées ci-dessous\.$/,
+    '$1 Internet connection(s), detailed below.',
+  ],
+  [
+    /^Vos conversations et vos documents sont restés sur cet ordinateur\. (\d+) connexion\(s\) ont transmis un texte que vous avez saisi : une recherche ou une adresse\.$/,
+    'Your conversations and documents stayed on this computer. $1 connection(s) sent text you typed: a search or an address.',
+  ],
+  [
+    /^Activé sur le réseau local \((\d+) appareil\(s\) connu\(s\)\)\.$/,
+    'On, on the local network ($1 known device(s)).',
+  ],
+  [/^Et (\d+) autre\(s\), plus ancienne\(s\)\.$/, 'And $1 more, older.'],
+  [/^(.*) \(par Ollama\)$/, '$1 (through Ollama)'],
+  [/^Téléchargement d’un modèle : (.*)$/, 'Model download: $1'],
   [
     /^Recherche par le sens active \((.*)\) : les passages proches par l’idée sont trouvés même sans les mêmes mots\.$/,
     'Search by meaning on ($1): passages close in meaning are found even without the same words.',

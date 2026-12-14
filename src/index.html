@@ -1457,6 +1457,37 @@
         <p class="muted security-intro">
           Ce que Localia garde sur ce Mac, comment le protéger, et qui peut s’y connecter.
         </p>
+        <section id="proof" class="proof" aria-labelledby="proof-title">
+          <div class="proof-head">
+            <div>
+              <span class="proof-eyebrow">Preuve locale · 30 derniers jours</span>
+              <h3 id="proof-title"></h3>
+              <p id="proof-lead" class="muted"></p>
+            </div>
+            <button id="proof-refresh" type="button">Actualiser</button>
+          </div>
+          <div class="proof-stats">
+            <div class="proof-stat">
+              <strong id="proof-local"></strong
+              ><span>échanges avec le modèle, sur cet ordinateur</span>
+            </div>
+            <div class="proof-stat">
+              <strong id="proof-internet"></strong><span>connexions à Internet</span>
+            </div>
+            <div class="proof-stat">
+              <strong id="proof-size"></strong><span>de données dans le dossier de Localia</span>
+            </div>
+          </div>
+          <div id="proof-chart" class="proof-chart"></div>
+          <h4>Connexions à Internet</h4>
+          <div id="proof-connections"></div>
+          <h4>Ce qui est garanti</h4>
+          <ul id="proof-guarantees" class="proof-guarantees"></ul>
+          <div class="input-row">
+            <button id="proof-open" type="button">Ouvrir le dossier des données</button
+            ><button id="proof-clear" type="button">Effacer le journal</button>
+          </div>
+        </section>
         <ul id="security-summary" class="security-summary"></ul>
         <section id="privacy" aria-labelledby="privacy-title">
           <h3 id="privacy-title">Données sur ce Mac</h3>

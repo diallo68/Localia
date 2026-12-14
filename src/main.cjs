@@ -19,6 +19,21 @@ const os = require('node:os');
 const { createHash } = require('node:crypto');
 const net = require('node:net');
 const { pathToFileURL, fileURLToPath } = require('node:url');
+// Journal réseau (« preuve locale ») : posé avant tout appel réseau.
+const netlogModule = require('./netlog.cjs');
+let netlogReady = false;
+let netlogTimer = null;
+const netlog = netlogModule.createNetLog({
+  onChange: () => {
+    // Enregistré au plus toutes les 10 secondes, une fois le fichier relu.
+    if (!netlogReady || netlogTimer) return;
+    netlogTimer = setTimeout(() => {
+      netlogTimer = null;
+      writeJson('reseau.json', netlog.toJSON(), 'Journal réseau trop volumineux.').catch(() => {});
+    }, 10000);
+  },
+});
+netlogModule.installFetchJournal(globalThis, netlog);
 const { modelName, request, readStream, isEmbeddingModel } = require('./ollama.cjs');
 const {
   importPdf,
@@ -838,6 +853,39 @@ handle('open-source', async (value) => {
   await shell.openExternal(url.href);
 });
 handle('delete-document', (id) => deleteDocument(documentsPath(), id));
+
+// --- Preuve locale : journal réseau, emplacement et taille des données ---------------------------
+async function folderSize(dir) {
+  let total = 0;
+  for (const entry of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) total += await folderSize(full);
+    else if (entry.isFile()) total += (await fs.stat(full).catch(() => ({ size: 0 }))).size;
+  }
+  return total;
+}
+handle('privacy-proof', async () => {
+  const dir = app.getPath('userData');
+  const settings = await readSettings();
+  return {
+    ...netlog.snapshot(30),
+    dataDir: dir,
+    dataBytes: await folderSize(dir),
+    encryption: encryptionEnabled,
+    online: Boolean(settings.online?.bibliography),
+    updates: settings.updates !== 'off',
+    remote: Boolean(settings.remote?.enabled),
+    devices: (remoteState?.devices || []).length,
+  };
+});
+handle('privacy-proof-clear', async () => {
+  netlog.clear();
+  await writeJson('reseau.json', netlog.toJSON(), 'Journal réseau trop volumineux.');
+});
+handle('open-data-folder', async () => {
+  const error = await shell.openPath(app.getPath('userData'));
+  if (error) throw new Error(error);
+});
 
 // --- Recherche par le sens (semantic.cjs) -------------------------------------------------------
 // Modèle d'embeddings installé dans Ollama (embeddinggemma de préférence), sinon null.
@@ -1967,6 +2015,9 @@ handle('run', async (kind, payload) => {
       }
       send({ kind, data });
     };
+    // Moteurs sans réseau (Apple, intégré) : l'échange est compté dans la preuve locale.
+    if (chatLike && (appleFm.isApple(model) || localEngine.isLocal(model)))
+      netlog.countConversation();
     step('chargement');
     if (chatLike && appleFm.isApple(model)) {
       used.engine = 'apple';
@@ -2155,6 +2206,7 @@ const DATA_FILES = [
   'performance.json',
   'distance.json',
   'modeles-integres.json',
+  'reseau.json',
 ];
 const keyPath = () => dataPath('cle.bin');
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -3149,6 +3201,19 @@ function createWindow() {
 app.whenReady().then(async () => {
   // Réglage de la carte graphique, avant le premier démarrage du moteur intégré.
   gpuMode = (await readSettings()).gpu || 'auto';
+  netlog.load(await readJson('reseau.json', {}, 'Journal réseau illisible.').catch(() => ({})));
+  netlogReady = true;
+  // La fenêtre ne contacte aucun serveur (connect-src 'none') ; toute autre demande vers Internet
+  // (image, police, extension…) est bloquée, et notée dans le journal.
+  session.defaultSession.webRequest.onBeforeRequest(
+    { urls: ['http://*/*', 'https://*/*'] },
+    (details, callback) => {
+      const host = new URL(details.url).hostname;
+      const local = ['127.0.0.1', 'localhost', '[::1]'].includes(host);
+      if (!local) netlog.block(details.url);
+      callback({ cancel: !local });
+    },
+  );
   // Micro et caméra : seulement le son (dictée), et seulement pour la page de Localia.
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
     if (permission !== 'media') return callback(true);

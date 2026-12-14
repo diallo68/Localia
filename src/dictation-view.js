@@ -3,9 +3,14 @@
 const DICTATION_SECONDS = 120;
 let dictating = null; // { recorder, stream, timer }
 let dictationBusy = false;
+// Micro utilisé et zone qui reçoit le texte : zone de saisie des conversations ou fenêtre « Agir ».
+let dictationTarget = { button: 'dictate', field: 'prompt' };
+// Messages de la dictée : bandeau de la page, ou ligne d'état de la fenêtre qui dicte.
+const dictationNotice = (message) =>
+  dictationTarget.status ? ($(dictationTarget.status).textContent = message) : notice(message);
 
 function dictateButton(state) {
-  const button = $('dictate');
+  const button = $(dictationTarget.button);
   button.classList.toggle('recording', state === 'recording');
   button.classList.toggle('busy', state === 'busy');
   button.setAttribute('aria-pressed', String(state === 'recording'));
@@ -25,9 +30,9 @@ async function ensureDictationModel() {
     )
   )
     return false;
-  notice(tr('Téléchargement du modèle de dictée…'));
+  dictationNotice(tr('Téléchargement du modèle de dictée…'));
   const result = await window.localia.dictationDownload();
-  notice('');
+  dictationNotice('');
   return !result?.cancelled;
 }
 
@@ -63,12 +68,14 @@ async function startDictation() {
     dictationBusy = true;
     dictateButton('busy');
     try {
-      notice(tr('Transcription de la dictée sur cet ordinateur…'));
+      dictationNotice(tr('Transcription de la dictée sur cet ordinateur…'));
       const pcm = await toPcm16k(new Blob(chunks, { type: recorder.mimeType }));
       const text = await window.localia.dictationTranscribe(pcm, settings.lang || 'fr');
-      notice(text ? '' : tr('Aucune parole reconnue : rapprochez-vous du micro et réessayez.'));
+      dictationNotice(
+        text ? '' : tr('Aucune parole reconnue : rapprochez-vous du micro et réessayez.'),
+      );
       if (text) {
-        const prompt = $('prompt');
+        const prompt = $(dictationTarget.field);
         prompt.value = prompt.value.trim() ? `${prompt.value.trimEnd()} ${text}` : text;
         prompt.dispatchEvent(new Event('input', { bubbles: true }));
         prompt.focus();
@@ -88,12 +95,14 @@ async function startDictation() {
     ),
   };
   dictateButton('recording');
-  notice(tr('Parlez… Cliquez de nouveau sur le micro pour terminer (2 minutes au plus).'));
+  dictationNotice(tr('Parlez… Cliquez de nouveau sur le micro pour terminer (2 minutes au plus).'));
 }
 
-$('dictate').onclick = guard(async () => {
+// Un clic sur un micro : arrête la dictée en cours, sinon en commence une vers sa zone de texte.
+const dictateInto = (button, field, status) => async () => {
   if (dictating) return dictating.recorder.stop();
   if (dictationBusy) return;
+  dictationTarget = { button, field, status };
   dictationBusy = true;
   dictateButton('busy');
   try {
@@ -102,11 +111,12 @@ $('dictate').onclick = guard(async () => {
     dictationBusy = false;
     if (!dictating) dictateButton('idle');
   }
-});
+};
+$('dictate').onclick = guard(dictateInto('dictate', 'prompt'));
 // Avancement du téléchargement du modèle de dictée.
 window.localia.onProgress(({ kind, data }) => {
   if (kind === 'dictation' && data.total)
-    notice(
+    dictationNotice(
       `${tr('Téléchargement du modèle de dictée…')} ${Math.round((100 * data.received) / data.total)} %`,
     );
 });

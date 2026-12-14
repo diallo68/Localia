@@ -94,6 +94,12 @@ function normalizeSettings(raw) {
   }
   settings.online.bibliography = raw.online?.bibliography === true;
   if (raw.lastModel) settings.lastModel = modelName(raw.lastModel);
+  // Modèle choisi dans la fenêtre « Agir ».
+  if (raw.agentModel) {
+    try {
+      settings.agentModel = modelName(raw.agentModel);
+    } catch {}
+  }
   const entries = Object.entries(raw.models && typeof raw.models === 'object' ? raw.models : {});
   if (entries.length > MAX_MODELS) throw new Error('Trop de modèles dans les réglages.');
   for (const [name, value] of entries) {

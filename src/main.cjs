@@ -11,6 +11,7 @@ const {
   utilityProcess,
   session,
   systemPreferences,
+  globalShortcut,
 } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
@@ -35,6 +36,8 @@ const netlog = netlogModule.createNetLog({
 });
 netlogModule.installFetchJournal(globalThis, netlog);
 const { modelName, request, readStream, isEmbeddingModel } = require('./ollama.cjs');
+const { createAgent } = require('./agent.cjs');
+const { agentInstruction } = require('./agent-actions.js');
 const {
   importPdf,
   importWord,
@@ -1747,6 +1750,7 @@ handle('run', async (kind, payload) => {
   const chatLike = kind !== 'pull';
   // Onglet Fichiers : la question est construite ici, avec le contenu réel du dossier autorisé.
   if (kind === 'files') payload = await filesPayload(payload);
+  if (kind === 'agent') payload = agentPayload(payload);
   if (kind === 'routine') payload = await routinePayload(payload);
   // Étapes réelles du traitement, affichées pendant l'attente : lecture des documents,
   // chargement du modèle, génération.
@@ -1833,8 +1837,10 @@ handle('run', async (kind, payload) => {
         kind === 'chat' && appSettings.lang === 'en'
           ? 'Answer in English, unless the user writes in another language.'
           : null,
-        metier?.instruction,
-        localiaProjects,
+        // « Agir » : catalogue des actions et date du moment seulement (agent-actions.js).
+        kind === 'agent' ? agentInstruction(new Date(), appSettings.lang) : null,
+        kind === 'agent' ? null : metier?.instruction,
+        kind === 'agent' ? null : localiaProjects,
         modelSettings.system,
         task?.instruction,
         skill?.instruction,
@@ -2207,6 +2213,7 @@ const DATA_FILES = [
   'distance.json',
   'modeles-integres.json',
   'reseau.json',
+  'agent-journal.json',
 ];
 const keyPath = () => dataPath('cle.bin');
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -2682,6 +2689,77 @@ async function filesPayload(payload) {
     ],
   };
 }
+// « Localia agit » : la demande devient un plan d'actions (kind « agent » de « run »), puis
+// chaque action acceptée est exécutée ici et notée dans le journal des actions.
+const execFileAsync = require('node:util').promisify(require('node:child_process').execFile);
+// Tests : global.agentRun remplace l'exécution réelle (aucune application n'est pilotée).
+const agentRun = (cmd, args) =>
+  process.env.LOCALIA_TEST_DATA && global.agentRun
+    ? global.agentRun(cmd, args)
+    : execFileAsync(cmd, args, { timeout: 30000, maxBuffer: 1024 * 1024 });
+const agent = createAgent({
+  run: agentRun,
+  openPath: (file) =>
+    process.env.LOCALIA_TEST_DATA && global.agentRun
+      ? global.agentRun('openPath', [file]).then(() => '')
+      : shell.openPath(file),
+  openExternal: (url) =>
+    process.env.LOCALIA_TEST_DATA && global.agentRun
+      ? global.agentRun('openExternal', [url])
+      : shell.openExternal(url),
+  home: os.homedir(),
+  exists: (file) =>
+    process.env.LOCALIA_TEST_DATA && global.agentRun
+      ? Promise.resolve(true)
+      : fs.stat(file).then(
+          () => true,
+          () => false,
+        ),
+});
+function agentPayload(payload) {
+  const request = typeof payload?.request === 'string' ? payload.request.trim() : '';
+  if (!request || request.length > 4000)
+    throw new Error('Dites ce que Localia doit faire (4 000 caractères au plus).');
+  return { model: payload.model, messages: [{ role: 'user', content: request }] };
+}
+const MAX_AGENT_JOURNAL = 200;
+const readAgentJournal = () =>
+  readJson('agent-journal.json', [], 'Journal des actions illisible.').catch(() => []);
+handle('agent-available', () => agent.available);
+handle('agent-execute', async (payload) => {
+  const started = new Date().toISOString();
+  let result;
+  let error = null;
+  try {
+    result = await agent.execute(payload?.action);
+  } catch (e) {
+    error = e.message;
+  }
+  // Journal : l'action, son résultat, la demande d'origine ; jamais le contenu des fichiers trouvés.
+  const entry = {
+    id: crypto.randomUUID(),
+    at: started,
+    request: String(payload?.request || '').slice(0, 500),
+    model: payload?.model ? modelName(payload.model) : null,
+    action: payload?.action,
+    ok: !error,
+    error,
+    found: result?.files ? result.files.length : undefined,
+  };
+  await writeJson(
+    'agent-journal.json',
+    [entry, ...(await readAgentJournal())].slice(0, MAX_AGENT_JOURNAL),
+    'Journal des actions trop volumineux.',
+  );
+  if (error) throw new Error(error);
+  return result;
+});
+handle('agent-open-file', (file) => agent.openFile(file));
+handle('agent-journal', () => readAgentJournal());
+handle('agent-journal-clear', () =>
+  writeJson('agent-journal.json', [], 'Journal des actions trop volumineux.'),
+);
+
 handle('files-apply', async (payload) => {
   const folder = await folderById(payload?.folderId);
   if (!Array.isArray(payload.actions) || !payload.actions.length || payload.actions.length > 200)
@@ -3247,6 +3325,7 @@ app.whenReady().then(async () => {
     keyError = `Clé de chiffrement illisible (${error.message}).`;
   });
   createWindow();
+  registerAgentShortcut();
   skillsReady = installStarterSkills().catch(() => {});
   // Accès à distance : relancé au démarrage s'il était activé.
   readSettings()
@@ -3260,6 +3339,31 @@ app.whenReady().then(async () => {
   });
 });
 app.on('window-all-closed', () => app.quit());
+app.on('will-quit', () => globalShortcut.unregisterAll());
+
+// Raccourci global « Agir » (⌥ Espace, sinon ⌥ ⇧ Espace s'il est déjà pris) : Localia passe au
+// premier plan et ouvre la fenêtre « Agir ». Pas de raccourci pendant les tests automatiques.
+let agentShortcut = null;
+function registerAgentShortcut() {
+  if (process.platform !== 'darwin' || process.env.LOCALIA_TEST_DATA) return;
+  for (const accelerator of ['Alt+Space', 'Alt+Shift+Space']) {
+    try {
+      if (
+        globalShortcut.register(accelerator, () => {
+          if (!window || window.isDestroyed()) createWindow();
+          if (window.isMinimized()) window.restore();
+          window.show();
+          app.focus({ steal: true });
+          send({ kind: 'agent-open' });
+        })
+      ) {
+        agentShortcut = accelerator;
+        return;
+      }
+    } catch {}
+  }
+}
+handle('agent-shortcut', () => agentShortcut);
 app.on('before-quit', () => {
   remoteServer?.close();
   engineInstance?.stop();

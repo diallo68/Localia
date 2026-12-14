@@ -1689,3 +1689,227 @@ body[data-mode='avance'] .privacy {
   border: 0;
   background: transparent;
 }
+
+/* Fenêtre « Agir » : demande, plan d'actions, journal */
+.agent-dialog {
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  padding: 18px 20px;
+}
+.agent-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+.agent-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.agent-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.agent-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.agent-head h2 svg {
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+}
+.agent-head kbd {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  font: var(--text-xs) var(--sans);
+  color: var(--muted);
+}
+#agent-close {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--muted);
+}
+.agent-intro {
+  margin: 0;
+  font-size: var(--text-s);
+}
+.agent-input {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.agent-input textarea {
+  flex: 1;
+  resize: vertical;
+  font-size: var(--text-l);
+}
+#agent-dictate {
+  width: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-m);
+}
+#agent-dictate.recording {
+  background: var(--danger);
+  color: var(--on-accent);
+  border-color: var(--danger);
+}
+.agent-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.agent-examples .chip {
+  font-size: var(--text-xs);
+  padding: 4px 10px;
+}
+.agent-actions-row {
+  align-items: center;
+  gap: 8px;
+}
+.agent-actions-row select {
+  flex: 1;
+  min-width: 0;
+}
+#agent-status:empty {
+  display: none;
+}
+.agent-plan {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.agent-plan > p {
+  margin: 0 0 8px;
+}
+.agent-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.agent-step {
+  display: grid;
+  grid-template-columns: 20px 1fr auto auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+}
+.agent-step > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+.agent-step-state {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.agent-step.fait {
+  border-color: var(--ok);
+}
+.agent-step.fait .agent-step-state {
+  color: var(--ok);
+}
+.agent-step.echec {
+  border-color: var(--danger);
+}
+.agent-step.echec .agent-step-state,
+.agent-step-error {
+  color: var(--danger);
+}
+.agent-step.ignore {
+  opacity: 0.55;
+}
+.agent-step button {
+  padding: 4px 10px;
+  font-size: var(--text-s);
+}
+.agent-step > details,
+.agent-step > .agent-step-error,
+.agent-step > .agent-files {
+  grid-column: 2 / -1;
+  margin: 0;
+  font-size: var(--text-s);
+}
+.agent-step pre {
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+  font: var(--text-s) var(--sans);
+}
+.agent-files {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.agent-files li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.agent-files button.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+}
+.agent-refused {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--warn);
+  font-size: var(--text-s);
+}
+.agent-journal {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  font-size: var(--text-s);
+}
+.agent-journal ol {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  max-height: 200px;
+  overflow: auto;
+}
+.agent-journal li {
+  display: flex;
+  gap: 10px;
+  padding: 3px 0;
+}
+.agent-journal li time {
+  color: var(--muted);
+  flex: none;
+}
+.agent-journal li.echec span {
+  color: var(--danger);
+}
+.agent-dialog .agent-head h2 {
+  padding: 0;
+  margin: 0;
+}
+.agent-dialog .agent-head {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  position: static;
+}

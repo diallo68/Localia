@@ -70,6 +70,13 @@ function paletteActions() {
     },
     {
       group: 'Actions',
+      label: 'Agir sur l’ordinateur (rappel, agenda, mail, fichiers)',
+      icon: 'bolt',
+      hint: '⌥ Espace',
+      run: () => openAgent(),
+    },
+    {
+      group: 'Actions',
       label: 'Contraste élevé (activer ou désactiver)',
       icon: 'bulb',
       run: () => $('contrast-toggle').click(),

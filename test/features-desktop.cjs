@@ -2213,9 +2213,75 @@ const readJson = async (profile, name) => {
     );
     await assert.rejects(fetch(base + '/'), 'serveur arrêté');
 
+    // « Agir » : plan du modèle vérifié, actions sûres faites tout de suite, rappel après un clic,
+    // action hors catalogue refusée, journal. Exécution simulée : aucune application pilotée.
+    await app.evaluate(() => {
+      global.agentCalls = [];
+      global.agentRun = async (cmd, args) => {
+        global.agentCalls.push([cmd, args]);
+        if (cmd === 'mdfind')
+          return { stdout: `${process.env.HOME}/Documents/facture-novembre.pdf\n` };
+        return { stdout: '' };
+      };
+      global.chatReply =
+        'Je prépare le rappel et je cherche les factures.\n```json\n' +
+        JSON.stringify({
+          summary: 'Rappel et recherche des factures',
+          actions: [
+            { type: 'search_files', query: 'facture novembre' },
+            { type: 'create_reminder', title: 'Appeler la banque', due: '2026-12-15 09:00' },
+            { type: 'run_shell', command: 'rm -rf ~' },
+          ],
+        }) +
+        '\n```';
+    });
+    await page.locator('#agent-tab').click();
+    await page.waitForFunction(() => document.querySelector('#agent-dialog').open);
+    await page.locator('#agent-request').fill('Rappelle-moi d’appeler la banque demain à 9 h');
+    await page.locator('#agent-propose').click();
+    await page.waitForFunction(() =>
+      document.querySelector('.agent-step[data-type="search_files"].fait .agent-files button'),
+    );
+    const agentRequest = await app.evaluate(() => global.requests.at(-1));
+    assert.match(agentRequest.messages[0].content, /create_reminder/, 'catalogue des actions');
+    assert.equal(
+      agentRequest.messages.at(-1).content,
+      'Rappelle-moi d’appeler la banque demain à 9 h',
+    );
+    assert.match(await page.locator('#agent-refused').textContent(), /run_shell/);
+    assert.match(
+      await page.locator('.agent-step[data-type="create_reminder"]').textContent(),
+      /À valider/,
+    );
+    assert.equal(
+      (await app.evaluate(() => global.agentCalls)).filter(([c]) => c === 'osascript').length,
+      0,
+      'rien de créé sans accord',
+    );
+    await page.locator('.agent-step[data-type="create_reminder"] button.primary').click();
+    await page.waitForFunction(() =>
+      document.querySelector('.agent-step[data-type="create_reminder"].fait'),
+    );
+    const osa = (await app.evaluate(() => global.agentCalls)).find(([c]) => c === 'osascript');
+    assert.deepEqual(osa[1].slice(2, 5), ['Appeler la banque', '', '1']);
+    await page.locator('.agent-step[data-type="search_files"] .agent-files button').click();
+    await app.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const check = () =>
+            global.agentCalls.at(-1)[0] === 'openPath' ? resolve() : setTimeout(check, 50);
+          check();
+        }),
+    );
+    await page.waitForFunction(() =>
+      /\(2\)/.test(document.querySelector('#agent-journal summary').textContent),
+    );
+    await page.locator('#agent-close').click();
+    await app.evaluate(() => delete global.chatReply);
+
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), Agir (plan vérifié, accord, journal), aucune erreur JS.',
     );
   } finally {
     await app?.close();

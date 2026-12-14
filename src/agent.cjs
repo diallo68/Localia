@@ -3,7 +3,15 @@
 // arguments (argv), jamais insérées dans le code, si bien qu'un texte ne peut pas devenir une
 // commande. Dépendances injectées (exécution de programmes, ouverture) pour les tests.
 const path = require('node:path');
-const { checkAgentAction, parseAgentDate } = require('./agent-actions.js');
+const os = require('node:os');
+const fsp = require('node:fs/promises');
+const {
+  checkAgentAction,
+  parseAgentDate,
+  parseShortcutList,
+  findShortcut,
+} = require('./agent-actions.js');
+const MAX_SHORTCUT_OUTPUT = 4000;
 
 // Date passée en arguments : année, mois, jour, heure, minute (indépendant de la langue du Mac).
 const DATE_SETTER = `
@@ -97,11 +105,22 @@ function explain(error, a) {
     return 'macOS n’a pas autorisé Localia à piloter cette application : Réglages Système → Confidentialité et sécurité → Automatisation → Localia.';
   if (/-1728|can’t get|Can't get|introuvable/i.test(text) && a.type === 'create_event')
     return 'Aucun calendrier modifiable trouvé dans l’app Calendrier.';
+  if (a.type === 'run_shortcut' && /non autorisé/.test(text)) return text;
+  if (a.type === 'run_shortcut')
+    return `Le raccourci « ${a.name} » a échoué : ${text.split('\n')[0].slice(0, 200)}`;
   if (a.type === 'open_app') return `Application « ${a.app} » introuvable sur ce Mac.`;
   return text.split('\n')[0].slice(0, 300) || 'Échec de l’action.';
 }
 
-function createAgent({ run, openPath, openExternal, home, platform = process.platform, exists }) {
+function createAgent({
+  run,
+  openPath,
+  openExternal,
+  home,
+  platform = process.platform,
+  exists,
+  tmpdir = os.tmpdir(),
+}) {
   const available = platform === 'darwin';
   // Résultats de recherche (Spotlight, par le nom) : dossier de l'utilisateur, hors Bibliothèque
   // et fichiers cachés.
@@ -140,8 +159,45 @@ function createAgent({ run, openPath, openExternal, home, platform = process.pla
     const error = await openPath(full);
     if (error) throw new Error(error);
   }
+  // Raccourcis de l'app Raccourcis (nom et identifiant), dans l'ordre de l'app.
+  async function listShortcuts() {
+    if (!available) return [];
+    const { stdout } = await run('shortcuts', ['list', '--show-identifiers']);
+    return parseShortcutList(stdout);
+  }
+  // Lance un raccourci autorisé, par son identifiant ; texte en entrée et en sortie par des
+  // fichiers temporaires, effacés ensuite.
+  async function runShortcut(a, allowed) {
+    const shortcut = findShortcut(a.name, allowed);
+    if (!shortcut)
+      throw new Error(
+        `Raccourci « ${a.name} » non autorisé : cochez-le dans « Raccourcis macOS » de la fenêtre Agir.`,
+      );
+    const dir = await fsp.mkdtemp(path.join(tmpdir, 'localia-raccourci-'));
+    try {
+      const args = ['run', shortcut.id];
+      if (a.input) {
+        const input = path.join(dir, 'entree.txt');
+        await fsp.writeFile(input, a.input, 'utf8');
+        args.push('--input-path', input);
+      }
+      const output = path.join(dir, 'sortie.txt');
+      args.push('--output-path', output, '--output-type', 'public.plain-text');
+      await run('shortcuts', args, { timeout: 120000 });
+      const text = await fsp.readFile(output, 'utf8').catch(() => '');
+      return {
+        done: true,
+        shortcut: shortcut.name,
+        output: text.trim().slice(0, MAX_SHORTCUT_OUTPUT),
+        truncated: text.trim().length > MAX_SHORTCUT_OUTPUT,
+      };
+    } finally {
+      await fsp.rm(dir, { recursive: true, force: true });
+    }
+  }
   // Exécute une action (revérifiée ici : l'interface n'est pas crue sur parole).
-  async function execute(raw) {
+  // allowed : raccourcis cochés par l'utilisateur ({ name, id }).
+  async function execute(raw, { allowed = [] } = {}) {
     if (!available) throw new Error('Les actions sur l’ordinateur sont disponibles sur macOS.');
     const checked = checkAgentAction(raw);
     if (checked.error) throw new Error(checked.error);
@@ -156,13 +212,14 @@ function createAgent({ run, openPath, openExternal, home, platform = process.pla
         return { done: true };
       }
       if (a.type === 'search_files') return { done: true, files: await searchFiles(a.query) };
+      if (a.type === 'run_shortcut') return await runShortcut(a, allowed);
       await run('osascript', ['-e', SCRIPTS[a.type], ...scriptArgs(a)]);
       return { done: true };
     } catch (error) {
       throw new Error(explain(error, a));
     }
   }
-  return { available, execute, openFile };
+  return { available, execute, openFile, listShortcuts };
 }
 
 module.exports = { createAgent, scriptArgs, SCRIPTS };

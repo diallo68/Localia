@@ -2221,6 +2221,8 @@ const readJson = async (profile, name) => {
         global.agentCalls.push([cmd, args]);
         if (cmd === 'mdfind')
           return { stdout: `${process.env.HOME}/Documents/facture-novembre.pdf\n` };
+        if (cmd === 'shortcuts' && args[0] === 'list')
+          return { stdout: 'Facturation (3F64A182-1111-2222-3333-444455556666)\n' };
         return { stdout: '' };
       };
       global.chatReply =
@@ -2276,12 +2278,42 @@ const readJson = async (profile, name) => {
     await page.waitForFunction(() =>
       /\(2\)/.test(document.querySelector('#agent-journal summary').textContent),
     );
+    // Raccourcis macOS : rien n'est proposé au modèle tant qu'aucun n'est coché ; une fois coché,
+    // lancé par son identifiant après un clic.
+    assert.doesNotMatch(agentRequest.messages[0].content, /run_shortcut/);
+    await page.locator('#agent-shortcuts summary').click();
+    await page.locator('#agent-shortcuts-list input').check();
+    await page.waitForFunction(() =>
+      /1 autorisé/.test(document.querySelector('#agent-shortcuts summary').textContent),
+    );
+    await app.evaluate(() => {
+      global.chatReply =
+        '```json\n' +
+        JSON.stringify({
+          summary: 'Facture',
+          actions: [{ type: 'run_shortcut', name: 'Facturation', input: 'Client Durand' }],
+        }) +
+        '\n```';
+    });
+    await page.locator('#agent-request').fill('Fais la facture du client Durand');
+    await page.locator('#agent-propose').click();
+    await page.waitForSelector('.agent-step[data-type="run_shortcut"] button.primary');
+    assert.match(
+      (await app.evaluate(() => global.requests.at(-1))).messages[0].content,
+      /Raccourcis disponibles.*« Facturation »/,
+    );
+    await page.locator('.agent-step[data-type="run_shortcut"] button.primary').click();
+    await page.waitForSelector('.agent-step[data-type="run_shortcut"].fait');
+    const run = (await app.evaluate(() => global.agentCalls)).find(
+      ([c, a]) => c === 'shortcuts' && a[0] === 'run',
+    );
+    assert.equal(run[1][1], '3F64A182-1111-2222-3333-444455556666');
     await page.locator('#agent-close').click();
     await app.evaluate(() => delete global.chatReply);
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), Agir (plan vérifié, accord, journal), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), Agir (plan vérifié, accord, journal, Raccourcis cochés), aucune erreur JS.',
     );
   } finally {
     await app?.close();

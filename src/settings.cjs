@@ -94,6 +94,15 @@ function normalizeSettings(raw) {
   }
   settings.online.bibliography = raw.online?.bibliography === true;
   if (raw.lastModel) settings.lastModel = modelName(raw.lastModel);
+  // Raccourcis macOS que « Agir » peut proposer (identifiants), cochés par l'utilisateur.
+  if (Array.isArray(raw.agentShortcuts))
+    settings.agentShortcuts = [
+      ...new Set(
+        raw.agentShortcuts.filter(
+          (id) => typeof id === 'string' && /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(id),
+        ),
+      ),
+    ].slice(0, 200);
   // Modèle choisi dans la fenêtre « Agir ».
   if (raw.agentModel) {
     try {

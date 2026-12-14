@@ -1314,6 +1314,37 @@ const EN = {
   'Étapes du Benchmark': 'Benchmark steps',
   'Lancer une série': 'Run a series',
   'Résultats et notation': 'Results and grading',
+  // Benchmark simplifié.
+  'Quel modèle pour votre travail ?': 'Which model for your work?',
+  'Posez les mêmes questions à plusieurs modèles, sur cet ordinateur, puis notez les réponses à l’étape 2 : Localia vous dit lequel garder.':
+    'Ask several models the same questions, on this computer, then grade the answers in step 2: Localia tells you which one to keep.',
+  'Les questions': 'The questions',
+  'Questions d’essai prêtes (5)': 'Ready-made starter questions (5)',
+  'Écrivez une question, ou prenez les questions d’essai prêtes. Ex. Résume ce texte en cinq points.':
+    'Write a question, or use the ready-made starter questions. E.g. Summarise this text in five points.',
+  'Plusieurs questions, titre, réponse attendue : le format':
+    'Several questions, title, expected answer: the format',
+  'Les modèles': 'The models',
+  'Choisir pour moi (jusqu’à 3, selon la mémoire)': 'Choose for me (up to 3, based on memory)',
+  'Tout décocher': 'Clear all',
+  'Options : répétitions, départ programmé, document PDF':
+    'Options: repetitions, scheduled start, PDF document',
+  'Ajoutez au moins une question.': 'Add at least one question.',
+  'Choisissez au moins un modèle.': 'Choose at least one model.',
+  'Remplacer les questions écrites par les questions d’essai ?':
+    'Replace the questions you wrote with the starter questions?',
+  'Aucun modèle installé ne tient confortablement dans la mémoire.':
+    'No installed model fits comfortably in memory.',
+  'Notez les réponses sans savoir quel modèle les a écrites : Localia en déduit le modèle à garder. Les mesures détaillées et les exports sont plus bas.':
+    'Grade the answers without knowing which model wrote them: Localia deduces the model to keep. Detailed measures and exports are below.',
+  Correcteurs: 'Graders',
+  'Notez les réponses pour savoir quel modèle garder.':
+    'Grade the answers to know which model to keep.',
+  'Commencer la notation': 'Start grading',
+  'Ce modèle n’est plus installé sur cet ordinateur.':
+    'This model is no longer installed on this computer.',
+  'Moins de 10 réponses notées : verdict indicatif.':
+    'Fewer than 10 graded answers: indicative verdict.',
   // Preuve locale : journal des connexions, garanties.
   'Preuve locale · 30 derniers jours': 'Local proof · last 30 days',
   'échanges avec le modèle, sur cet ordinateur': 'exchanges with the model, on this computer',
@@ -1653,7 +1684,7 @@ const EN_PATTERNS = [
         (m, a, b) => `${tr(a)} — ${tr(b)}`,
       ),
   ],
-  [/^([\d,]+) Go$/, (t) => `${t.replace(',', '.').replace(' Go', ' GB')}`],
+  [/^([\d.,]+) Go$/, (t) => `${t.replace(',', '.').replace(' Go', ' GB')}`],
   [/^(\d+) cœurs physiques, (\d+) logiques · (.*)$/, '$1 physical cores, $2 logical · $3'],
   [/^(\d+) Go au total$/, '$1 GB in total'],
   [
@@ -1833,6 +1864,37 @@ const EN_PATTERNS = [
   [/^Étape terminée : (.*)$/, 'Step done: $1'],
   [/^Conversation : (.*)$/, 'Conversation: $1'],
   [/^Note : (.*)$/, 'Note: $1'],
+  [/^(\d+) modèle\(s\) choisi\(s\)$/, '$1 model(s) chosen'],
+  [
+    /^(\d+) question\(s\) × (\d+) modèle\(s\) × (\d+) répétition\(s\) = (\d+) réponse\(s\) à noter ensuite\.$/,
+    '$1 question(s) × $2 model(s) × $3 repetition(s) = $4 answer(s) to grade afterwards.',
+  ],
+  [
+    /^(\d+) réponse\(s\) attendent une note\. Environ 10 secondes par réponse, sans voir le nom du modèle\.$/,
+    '$1 answer(s) awaiting a grade. About 10 seconds per answer, without seeing the model name.',
+  ],
+  [/^Le meilleur pour vos questions : (.*)$/, 'The best for your questions: $1'],
+  [/^(.*) de réponses correctes$/, '$1 correct answers'],
+  [/^(.*) d’inventions$/, '$1 made-up facts'],
+  [/^(.*) par réponse$/, '$1 per answer'],
+  [/^(.*) est maintenant le modèle des conversations\.$/, '$1 is now the conversation model.'],
+  [
+    /^Devant (.*?) \((.*) de réponses correctes\)\.(?: Plus rapide et presque aussi juste : (.*) \((.*) par réponse\)\.)?(?: Moins de 10 réponses notées : verdict indicatif\.)?$/,
+    (t) =>
+      t
+        .replace(
+          /^Devant (.*?) \((.*?) de réponses correctes\)\./,
+          'Ahead of $1 ($2 correct answers).',
+        )
+        .replace(
+          /Plus rapide et presque aussi juste : (.*) \((.*) par réponse\)\./,
+          'Faster and almost as accurate: $1 ($2 per answer).',
+        )
+        .replace(
+          'Moins de 10 réponses notées : verdict indicatif.',
+          'Fewer than 10 graded answers: indicative verdict.',
+        ),
+  ],
   [
     /^(\d+) connexion\(s\) à Internet, détaillées ci-dessous\.$/,
     '$1 Internet connection(s), detailed below.',

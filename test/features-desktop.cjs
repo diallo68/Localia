@@ -903,6 +903,12 @@ const readJson = async (profile, name) => {
     assert.equal(graded.filter((r) => r.grades?.Vous?.verdict).length, 5);
     assert.equal(graded.filter((r) => r.grades?.Vous?.invention).length, 2);
     assert.match(await page.locator('#bench-results').textContent(), /Précision \(correct\)/);
+    // Verdict en tête : le modèle à garder, en clair, et un bouton pour l'utiliser.
+    assert.match(
+      await page.locator('#bench-verdict h3').textContent(),
+      /^Le meilleur pour vos questions : /,
+    );
+    assert.equal(await page.locator('#bench-verdict .bench-chip').count(), 3);
     assert.match(
       await page.locator('#bench-results').textContent(),
       /Quel modèle pour quelle tâche \?/,
@@ -993,8 +999,26 @@ const readJson = async (profile, name) => {
     // Répétitions : même série lancée deux fois, stabilité mesurée.
     await page.locator('#bench-nav').click();
     await page.locator('#compare-tab').click();
+    // Benchmark simplifié : questions d'essai prêtes, choix des modèles conseillé, résumé.
+    await page.locator('#compare-prompt').fill('');
+    await page.locator('#compare-starter').click();
+    assert.match(await page.locator('#compare-count').textContent(), /^5 questions détectées/);
+    await page.locator('#compare-clear').click();
+    assert.equal(
+      await page.locator('#compare-summary').textContent(),
+      'Choisissez au moins un modèle.',
+    );
+    await page.locator('#compare-suggest').click();
+    await page.waitForFunction(() =>
+      /^5 question\(s\) × \d modèle\(s\) × 1 répétition\(s\) = \d+ réponse\(s\)/.test(
+        document.querySelector('#compare-summary').textContent,
+      ),
+    );
+    assert.ok((await page.locator('#compare-models input:checked').count()) >= 1);
+    await page.locator('#compare-clear').click();
     await page.locator('#compare-prompt').fill('Question répétée');
     for (const input of await page.locator('#compare-models input').all()) await input.check();
+    await page.evaluate(() => (document.querySelector('#compare-options').open = true));
     await page.locator('#compare-repetitions').fill('2');
     await page.locator('#compare-run').click();
     await page.waitForFunction(() =>
@@ -1021,6 +1045,7 @@ const readJson = async (profile, name) => {
     await page.locator('#compare-tab').click();
     await page.locator('#compare-prompt').fill('## P1\nPremière\n---\n## P2\nSeconde');
     for (const input of await page.locator('#compare-models input').all()) await input.check();
+    await page.evaluate(() => (document.querySelector('#compare-options').open = true));
     await page.locator('#compare-repetitions').fill('2');
     await app.evaluate(() => {
       global.chatDelay = 400;
@@ -1102,6 +1127,7 @@ const readJson = async (profile, name) => {
     await page.locator('#compare-prompt').fill('Question programmée');
     await page.locator('#compare-models input').first().check();
     const soon = new Date(Date.now() - 60000); // heure passée : départ le lendemain
+    await page.evaluate(() => (document.querySelector('#compare-options').open = true));
     await page
       .locator('#compare-at')
       .fill(
@@ -2154,7 +2180,7 @@ const readJson = async (profile, name) => {
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié), aucune erreur JS.',
     );
   } finally {
     await app?.close();

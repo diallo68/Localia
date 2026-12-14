@@ -725,11 +725,10 @@
       <section id="compare-view" class="page" hidden>
         <div class="library-intro">
           <span class="eyebrow">BENCHMARK · ÉTAPE 1</span>
-          <h2>Lancer une série.</h2>
+          <h2>Quel modèle pour votre travail ?</h2>
           <p>
-            Même tâche, plusieurs modèles : chaque modèle choisi traite toutes les questions à la
-            suite, avec ses réglages, puis il est déchargé pour libérer la mémoire. Son temps de
-            chargement est mesuré à part. Les résultats se notent et s’analysent à l’étape 2.
+            Posez les mêmes questions à plusieurs modèles, sur cet ordinateur, puis notez les
+            réponses à l’étape 2 : Localia vous dit lequel garder.
           </p>
         </div>
         <details class="bench-howto">
@@ -755,51 +754,91 @@
             </li>
           </ol>
         </details>
-        <form id="compare-form">
-          <label for="compare-prompt">Tâche à confier aux modèles</label>
-          <textarea
-            id="compare-prompt"
-            rows="5"
-            maxlength="1000000"
-            required
-            placeholder="Ex. Lis ce document et décris son contenu en cinq points."
-          ></textarea>
-          <small class="muted"
-            >Plusieurs questions : séparez-les par une ligne <code>---</code>. Facultatif :
-            <code>## Titre</code> en première ligne d’une question, et <code>Attendu :</code> pour
-            la réponse attendue (jamais envoyée aux modèles).</small
-          >
-          <small id="compare-count" class="muted" role="status"></small>
-          <div class="input-row">
-            <button id="compare-import" type="button">Importer des questions (.txt, .md)</button
-            ><button id="compare-pdf" type="button">＋ PDF</button
-            ><span id="compare-doc" class="muted">Aucun document joint (facultatif).</span
-            ><button id="compare-remove-pdf" type="button" hidden>Retirer</button>
-          </div>
-          <fieldset id="compare-models">
-            <legend>Modèles à comparer</legend>
-          </fieldset>
-          <div class="input-row">
-            <label for="compare-repetitions">Répétitions</label
-            ><input
-              id="compare-repetitions"
-              type="number"
-              min="1"
-              max="5"
-              step="1"
-              value="1"
-              title="Nombre d’exécutions de la série, pour mesurer la variabilité"
-            /><label for="compare-at">Départ</label
-            ><input
-              id="compare-at"
-              type="time"
-              title="Vide : départ immédiat. Une heure : la série démarre à cette heure (le lendemain si elle est passée)."
-            /><button class="primary" id="compare-run" type="submit">Lancer la série</button
-            ><button id="compare-unschedule" type="button" hidden>
-              Annuler le départ programmé</button
-            ><button id="compare-stop" type="button" hidden>Mettre en pause</button
-            ><span id="compare-status" class="muted" role="status"></span>
-          </div>
+        <form id="compare-form" class="bench-steps-form">
+          <section class="bench-card" aria-labelledby="bench-q-title">
+            <div class="bench-card-head">
+              <span class="bench-step">1</span>
+              <h3 id="bench-q-title">Les questions</h3>
+              <span id="compare-count" class="muted" role="status"></span>
+            </div>
+            <div class="bench-quick">
+              <button id="compare-starter" type="button">
+                <i data-icon="bulb"></i>Questions d’essai prêtes (5)</button
+              ><button id="compare-import" type="button">
+                <i data-icon="file-plus"></i>Importer des questions (.txt, .md)
+              </button>
+            </div>
+            <label class="sr-only" for="compare-prompt">Tâche à confier aux modèles</label>
+            <textarea
+              id="compare-prompt"
+              rows="6"
+              maxlength="1000000"
+              required
+              placeholder="Écrivez une question, ou prenez les questions d’essai prêtes. Ex. Résume ce texte en cinq points."
+            ></textarea>
+            <details class="bench-format">
+              <summary>Plusieurs questions, titre, réponse attendue : le format</summary>
+              <p class="muted">
+                Séparez les questions par une ligne <code>---</code>. Facultatif :
+                <code>## Titre</code> en première ligne d’une question, <code>Catégorie :</code>, et
+                <code>Attendu :</code> pour la réponse attendue (jamais envoyée aux modèles).
+              </p>
+            </details>
+          </section>
+          <section class="bench-card" aria-labelledby="bench-m-title">
+            <div class="bench-card-head">
+              <span class="bench-step">2</span>
+              <h3 id="bench-m-title">Les modèles</h3>
+              <span id="compare-picked" class="muted"></span>
+            </div>
+            <div class="bench-quick">
+              <button id="compare-suggest" type="button">
+                Choisir pour moi (jusqu’à 3, selon la mémoire)</button
+              ><button id="compare-clear" class="link" type="button">Tout décocher</button>
+            </div>
+            <fieldset id="compare-models">
+              <legend class="sr-only">Modèles à comparer</legend>
+            </fieldset>
+          </section>
+          <section class="bench-card" aria-labelledby="bench-r-title">
+            <div class="bench-card-head">
+              <span class="bench-step">3</span>
+              <h3 id="bench-r-title">Lancer</h3>
+            </div>
+            <p id="compare-summary" class="bench-summary"></p>
+            <details id="compare-options" class="bench-options">
+              <summary>Options : répétitions, départ programmé, document PDF</summary>
+              <div class="input-row">
+                <label for="compare-repetitions">Répétitions</label
+                ><input
+                  id="compare-repetitions"
+                  type="number"
+                  min="1"
+                  max="5"
+                  step="1"
+                  value="1"
+                  title="Nombre d’exécutions de la série, pour mesurer la variabilité"
+                /><label for="compare-at">Départ</label
+                ><input
+                  id="compare-at"
+                  type="time"
+                  title="Vide : départ immédiat. Une heure : la série démarre à cette heure (le lendemain si elle est passée)."
+                />
+              </div>
+              <div class="input-row">
+                <button id="compare-pdf" type="button">＋ PDF</button
+                ><span id="compare-doc" class="muted">Aucun document joint (facultatif).</span
+                ><button id="compare-remove-pdf" type="button" hidden>Retirer</button>
+              </div>
+            </details>
+            <div class="input-row">
+              <button class="primary" id="compare-run" type="submit">Lancer la série</button
+              ><button id="compare-unschedule" type="button" hidden>
+                Annuler le départ programmé</button
+              ><button id="compare-stop" type="button" hidden>Mettre en pause</button
+              ><span id="compare-status" class="muted" role="status"></span>
+            </div>
+          </section>
         </form>
         <div id="compare-current"></div>
         <h3>Séries enregistrées</h3>
@@ -810,30 +849,32 @@
           <span class="eyebrow">BENCHMARK · ÉTAPE 2</span>
           <h2>Résultats et notation.</h2>
           <p>
-            Toutes les séries lancées à l’étape 1, réunies : précision, taux d’invention, notes,
-            durées et vitesses, avec écart-type sur les répétitions. Notez les réponses à l’aveugle,
-            importez les notes d’autres correcteurs, puis exportez données, graphiques et conditions
-            de l’expérience.
+            Notez les réponses sans savoir quel modèle les a écrites : Localia en déduit le modèle à
+            garder. Les mesures détaillées et les exports sont plus bas.
           </p>
         </div>
+        <div id="bench-verdict" class="bench-verdict"></div>
         <div class="bench-toolbar">
-          <label for="bench-grader">Notes de</label
-          ><select id="bench-grader"></select
-          ><label for="bench-grader-name">Correcteur</label
-          ><input id="bench-grader-name" value="Vous" maxlength="40" /><button
-            id="bench-grade"
-            class="primary"
-            type="button"
-          >
-            Noter à l’aveugle</button
+          <button id="bench-grade" class="primary" type="button">Noter à l’aveugle</button
           ><button id="bench-import" type="button">Importer des notes (CSV)</button>
-        </div>
-        <div class="bench-toolbar">
-          <span class="muted">Exporter :</span
-          ><button id="bench-export-csv" type="button">Données (CSV)</button
-          ><button id="bench-export-json" type="button">Données (JSON)</button
-          ><button id="bench-export-md" type="button">Conditions (Markdown)</button
-          ><button id="bench-export-sheet" type="button">Fiche de notation (CSV)</button>
+          <details class="bench-menu">
+            <summary>Exporter</summary>
+            <div class="bench-menu-list">
+              <button id="bench-export-csv" type="button">Données (CSV)</button
+              ><button id="bench-export-json" type="button">Données (JSON)</button
+              ><button id="bench-export-md" type="button">Conditions (Markdown)</button
+              ><button id="bench-export-sheet" type="button">Fiche de notation (CSV)</button>
+            </div>
+          </details>
+          <details class="bench-menu">
+            <summary>Correcteurs</summary>
+            <div class="bench-menu-list">
+              <label for="bench-grader">Notes de</label
+              ><select id="bench-grader"></select
+              ><label for="bench-grader-name">Correcteur</label
+              ><input id="bench-grader-name" value="Vous" maxlength="40" />
+            </div>
+          </details>
         </div>
         <p id="bench-status" class="muted" role="status"></p>
         <fieldset id="bench-series">
@@ -1767,6 +1808,7 @@
     <script src="vendor/markdown-it.min.js"></script>
     <script src="markdown.js"></script>
     <script src="questions.js"></script>
+    <script src="bench-starter.js"></script>
     <script src="tasks.js"></script>
     <script src="metiers.js"></script>
     <script src="i18n.js"></script>

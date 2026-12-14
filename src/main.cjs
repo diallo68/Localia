@@ -43,6 +43,7 @@ const {
 const projectDocs = require('./project-docs.cjs');
 const { normalizeSettings } = require('./settings.cjs');
 const { verifyAnswer } = require('./verify.js');
+const semantic = require('./semantic.cjs');
 const { metierById } = require('./metiers.js');
 const { createAnonymizer, anonymizedSummary } = require('./anonymize.js');
 // Étiquettes d'une conversation renvoyées par la page : vérifiées avant d'être reprises.
@@ -565,7 +566,13 @@ async function remoteApi(route, method, body, res, client) {
     return client.json(200, {
       ollama: Boolean(tags) || (await readRegistry()).length > 0,
       models: (tags?.models || [])
-        .filter((m) => !m.remote_host && !/cloud/i.test(m.name))
+        .filter(
+          (m) =>
+            !m.remote_host &&
+            !/cloud/i.test(m.name) &&
+            !isEmbeddingModel(m) &&
+            !semantic.isEmbeddingModel(m.name),
+        )
         .map((m) => m.name),
       lastModel: settings.lastModel,
       occupe: tasks.has(taskKey('chat')),
@@ -831,6 +838,91 @@ handle('open-source', async (value) => {
   await shell.openExternal(url.href);
 });
 handle('delete-document', (id) => deleteDocument(documentsPath(), id));
+
+// --- Recherche par le sens (semantic.cjs) -------------------------------------------------------
+// Modèle d'embeddings installé dans Ollama (embeddinggemma de préférence), sinon null.
+async function embeddingModel() {
+  const tags = await request('/api/tags', null, AbortSignal.timeout(3000))
+    .then((r) => r.json())
+    .catch(() => null);
+  if (!tags) return null;
+  const names = (tags.models || [])
+    .filter((m) => isEmbeddingModel(m) || semantic.isEmbeddingModel(m.name))
+    .map((m) => m.name);
+  return names.find((n) => n.startsWith(semantic.EMBED_MODEL)) || names[0] || null;
+}
+const ollamaEmbed = (model) => async (texts) => {
+  const response = await request(
+    '/api/embed',
+    { model, input: texts, truncate: true, keep_alive: '2m' },
+    AbortSignal.timeout(600000),
+  );
+  const data = await response.json();
+  if (!Array.isArray(data.embeddings) || data.embeddings.length !== texts.length)
+    throw new Error('Réponse du modèle de recherche invalide.');
+  return data.embeddings;
+};
+// Index chiffré comme les documents (même clé), un fichier par document.
+const indexPath = (id) => path.join(documentsPath(), 'sens', id + '.json');
+const indexStore = {
+  load: async (id) => JSON.parse(documentCodec.decode(await fs.readFile(indexPath(id)))),
+  save: async (id, value) => {
+    await fs.mkdir(path.dirname(indexPath(id)), { recursive: true });
+    await fs.writeFile(indexPath(id), documentCodec.encode(JSON.stringify(value)), {
+      mode: 0o600,
+    });
+  },
+};
+async function projectSemanticScores(docs, question, model) {
+  return semantic.semanticScores({
+    docs,
+    question,
+    embed: ollamaEmbed(model),
+    model,
+    ...indexStore,
+    onProgress: (p) => send({ kind: 'semantic-progress', data: p }),
+  });
+}
+const projectFor = async (projectId) => {
+  const projects = normalizeProjects(await readJson('projects.json', [], 'Projets illisibles.'));
+  const project = projects.find((p) => p.id === projectId);
+  if (!project) throw new Error('Projet introuvable : il a peut-être été supprimé.');
+  return project;
+};
+handle('semantic-status', async () => ({ model: await embeddingModel() }));
+// Recherche dans les documents du projet : par le sens si le modèle est là, sinon par les mots.
+handle('semantic-search', async (projectId, query) => {
+  if (typeof query !== 'string' || !query.trim() || query.length > 500)
+    throw new Error('Recherche invalide.');
+  const project = await projectFor(projectId);
+  const docs = (await loadProjectDocuments(project)).filter((d) => d.pages.length);
+  const model = await embeddingModel();
+  let scores = null;
+  let warning = null;
+  if (model && docs.length)
+    scores = await projectSemanticScores(docs, query, model).catch((error) => {
+      warning = error.message;
+      return null;
+    });
+  return { results: semantic.searchPassages(docs, query, scores), model, warning };
+});
+// Installation du modèle de recherche (Ollama), progression envoyée à l'interface.
+let semanticPull = null;
+handle('semantic-install', async () => {
+  if (semanticPull) return semanticPull;
+  semanticPull = (async () => {
+    const response = await request(
+      '/api/pull',
+      { model: semantic.EMBED_MODEL, stream: true },
+      AbortSignal.timeout(3600000),
+    );
+    await readStream(response.body, (data) => send({ kind: 'semantic-install', data }));
+    return { model: await embeddingModel() };
+  })().finally(() => {
+    semanticPull = null;
+  });
+  return semanticPull;
+});
 // Texte des documents d'un projet (document illisible ou supprimé : sans pages).
 async function loadProjectDocuments(project) {
   const loaded = [];
@@ -903,8 +995,13 @@ handle('models', async () => {
   let ollama = null;
   let ollamaError = null;
   try {
+    // Modèles d'embeddings (recherche par le sens) : pas des modèles de conversation.
     ollama = (await (await request('/api/tags')).json()).models.filter(
-      (m) => !m.remote_host && !/cloud/i.test(m.name) && !isEmbeddingModel(m),
+      (m) =>
+        !m.remote_host &&
+        !/cloud/i.test(m.name) &&
+        !isEmbeddingModel(m) &&
+        !semantic.isEmbeddingModel(m.name),
     );
   } catch (error) {
     ollamaError = error;
@@ -1429,7 +1526,13 @@ handle('pc-scan', async () => {
     ollama: Boolean(tags),
     models: [
       ...(tags?.models || [])
-        .filter((m) => !m.remote_host && !/cloud/i.test(m.name))
+        .filter(
+          (m) =>
+            !m.remote_host &&
+            !/cloud/i.test(m.name) &&
+            !isEmbeddingModel(m) &&
+            !semantic.isEmbeddingModel(m.name),
+        )
         .map((m) => ({
           name: m.name,
           size: m.size,
@@ -1717,12 +1820,22 @@ handle('run', async (kind, payload) => {
                 documentBudget(numCtx, modelSettings.options?.num_predict) - system.length,
               ),
             );
+        const readable = loaded.filter((d) => d.pages.length);
+        const question = payload.messages.at(-1)?.content || '';
+        // Texte trop long pour tout envoyer : passages choisis aussi par le sens, si le modèle de
+        // recherche est installé (sinon, ou en cas d'erreur, par les mots seulement).
+        const size = semantic.documentChunks(readable).reduce((n, c) => n + c.text.length + 60, 0);
+        let scores = null;
+        const embedder = size > budget ? await embeddingModel() : null;
+        if (embedder)
+          scores = await projectSemanticScores(readable, question, embedder).catch(() => null);
         const context = projectDocs.projectDocumentsContext(
           project,
-          loaded.filter((d) => d.pages.length),
-          payload.messages.at(-1)?.content || '',
+          readable,
+          question,
           budget,
           appSettings.lang,
+          scores,
         );
         if (context) {
           system = [system, context.text].filter(Boolean).join('\n\n');
@@ -1733,6 +1846,7 @@ handle('run', async (kind, payload) => {
               used: context.used,
               partial: context.partial,
               insufficient: context.insufficient,
+              semantic: Boolean(scores),
             },
           });
         }

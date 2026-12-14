@@ -1940,7 +1940,7 @@ window.localia.onProgress(({ kind, data }) => {
     );
   if (kind === 'project-documents')
     runNotice(
-      `Documents du projet « ${data.project} » transmis${data.partial ? ' (passages les plus proches de la question)' : ''} : ${data.used.map((u) => (data.partial ? `${u.name} (${u.places.join(', ')})` : u.name)).join(', ')}.` +
+      `Documents du projet « ${data.project} » transmis${data.partial ? (data.semantic ? ' (passages les plus proches de la question, par le sens et par les mots)' : ' (passages les plus proches de la question)') : ''} : ${data.used.map((u) => (data.partial ? `${u.name} (${u.places.join(', ')})` : u.name)).join(', ')}.` +
         (data.insufficient
           ? ' Aucun extrait ne contient les mots de la question : la réponse risque de manquer d’appui ; reformulez ou précisez le document.'
           : ''),

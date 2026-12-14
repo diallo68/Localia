@@ -1054,6 +1054,27 @@
             </div>
             <div id="reader-text" class="reader-text" tabindex="0"></div>
           </section>
+          <section id="doc-search" class="doc-search" aria-labelledby="doc-search-title">
+            <h4 id="doc-search-title" class="sr-only">Chercher dans les documents</h4>
+            <form id="doc-search-form" class="plan-add">
+              <label class="sr-only" for="doc-search-input"
+                >Chercher dans les documents du projet</label
+              ><input
+                id="doc-search-input"
+                type="search"
+                maxlength="500"
+                placeholder="Chercher dans les documents : une idée, une question, un chiffre…"
+              /><button type="submit">Chercher</button>
+            </form>
+            <div class="doc-search-status">
+              <span id="semantic-state" class="muted"></span>
+              <button id="semantic-install" class="link" type="button" hidden>
+                Installer la recherche par le sens (environ 620 Mo, sur cet ordinateur)
+              </button>
+              <progress id="semantic-progress" max="100" hidden></progress>
+            </div>
+            <ol id="doc-search-results" class="doc-search-results"></ol>
+          </section>
           <h3>Notes</h3>
           <form id="note-form">
             <label class="sr-only" for="note-title">Titre de la note</label

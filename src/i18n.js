@@ -1314,6 +1314,21 @@ const EN = {
   'Étapes du Benchmark': 'Benchmark steps',
   'Lancer une série': 'Run a series',
   'Résultats et notation': 'Results and grading',
+  // Recherche dans les documents : par le sens ou par les mots.
+  'Chercher dans les documents': 'Search the documents',
+  'Chercher dans les documents du projet': 'Search the project documents',
+  'Chercher dans les documents : une idée, une question, un chiffre…':
+    'Search the documents: an idea, a question, a figure…',
+  Chercher: 'Search',
+  'Installer la recherche par le sens (environ 620 Mo, sur cet ordinateur)':
+    'Install search by meaning (about 620 MB, on this computer)',
+  'Recherche par les mots seulement.': 'Search by words only.',
+  'Recherche…': 'Searching…',
+  'Aucun passage trouvé.': 'No passage found.',
+  'Par le sens': 'By meaning',
+  'Par les mots': 'By words',
+  'Recherche par le sens installée : les documents seront indexés à la première recherche.':
+    'Search by meaning installed: documents will be indexed at the first search.',
   // Livrables : versions, comparaison, export.
   Livrables: 'Deliverables',
   Modifier: 'Edit',
@@ -1410,6 +1425,7 @@ const EN = {
   'Aller à': 'Go to',
   'dans le texte': 'in the text',
   'Aucun résultat.': 'No results.',
+  'Lire la page': 'Read the page',
   'Rechercher dans tout le contenu': 'Search all content',
   'Rechercher partout': 'Search everywhere',
   'dans les conversations, notes et documents': 'in conversations, notes and documents',
@@ -1764,6 +1780,18 @@ const EN_PATTERNS = [
   [/^Conversation : (.*)$/, 'Conversation: $1'],
   [/^Note : (.*)$/, 'Note: $1'],
   [
+    /^Recherche par le sens active \((.*)\) : les passages proches par l’idée sont trouvés même sans les mêmes mots\.$/,
+    'Search by meaning on ($1): passages close in meaning are found even without the same words.',
+  ],
+  [
+    /^Indexation par le sens : (.*) \((\d+)\/(\d+) passages\)…$/,
+    'Indexing by meaning: $1 ($2/$3 passages)…',
+  ],
+  [
+    /^Recherche par le sens indisponible \((.*)\) : recherche par les mots\.$/,
+    'Search by meaning unavailable ($1): searching by words.',
+  ],
+  [
     /^Version (\d+) · (.*?)( · IA)?$/,
     (t) => t.replace(/^Version/, 'Version').replace(/ · IA$/, ' · AI'),
   ],
@@ -1944,6 +1972,10 @@ const EN_PATTERNS = [
         .replace(/^Documents du projet « (.*) » transmis/, 'Documents of project “$1” sent')
         .replace(/ Anonymisation : .*$/, (m) => ` ${tr(m.trim())}`)
         .replace(/ : /, ': ')
+        .replace(
+          ' (passages les plus proches de la question, par le sens et par les mots)',
+          ' (passages closest to the question, by meaning and by words)',
+        )
         .replace(
           ' (passages les plus proches de la question)',
           ' (passages closest to the question)',

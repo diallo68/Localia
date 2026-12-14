@@ -1173,3 +1173,58 @@ body[data-mode='avance'] .privacy {
 #deliverable-delete {
   margin-left: auto;
 }
+
+/* ——— Recherche dans les documents du projet ——— */
+.doc-search {
+  margin: 12px 0 var(--space-4, 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.doc-search-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+#semantic-progress {
+  width: 180px;
+}
+.doc-search-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.doc-search-results:empty {
+  display: none;
+}
+.doc-hit {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2, 10px);
+  background: var(--surface);
+  padding: 10px 14px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+}
+.doc-hit p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.doc-hit-mode {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--hover);
+}
+.doc-hit-mode.sens {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

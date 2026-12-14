@@ -81,6 +81,7 @@ function renderProjects() {
       openProjectId = p.id;
       openDeliverableId = null;
       deliverableEditing = false;
+      $('doc-search-results').replaceChildren();
       editingNoteId = null;
       closeNextForm();
       renderProjects();
@@ -102,6 +103,9 @@ function renderProjects() {
       ? ` Au-delà de ${MEMORY_BUDGET.toLocaleString('fr-FR')}, seules les notes les plus proches de chaque question sont envoyées au modèle.`
       : ` Tout est envoyé au modèle (limite : ${MEMORY_BUDGET.toLocaleString('fr-FR')} caractères).`);
   renderProjectPlan(project);
+  // Recherche dans les documents : seulement quand le projet en a.
+  $('doc-search').hidden = !(project.documents || []).length;
+  if (!semanticChecked && !$('doc-search').hidden) refreshSemanticState();
   renderDeliverables(project);
   renderProjectDocuments(project);
   showReader();
@@ -594,6 +598,83 @@ $('deliverable-delete').onclick = guard(async () => {
   project.deliverables = project.deliverables.filter((x) => x !== l);
   openDeliverableId = null;
   await persistProjects();
+});
+
+// --- Recherche dans les documents du projet : par le sens (modèle d'embeddings) ou par les mots --
+let semanticModel = null;
+let semanticChecked = false;
+async function refreshSemanticState() {
+  semanticModel = (await window.localia.semanticStatus().catch(() => ({ model: null }))).model;
+  semanticChecked = true;
+  $('semantic-state').textContent = semanticModel
+    ? `Recherche par le sens active (${semanticModel}) : les passages proches par l’idée sont trouvés même sans les mêmes mots.`
+    : 'Recherche par les mots seulement.';
+  $('semantic-install').hidden = Boolean(semanticModel);
+}
+$('doc-search-form').onsubmit = guard(async (event) => {
+  event.preventDefault();
+  const query = $('doc-search-input').value.trim();
+  const project = projectById(openProjectId);
+  if (!project || !query) return;
+  const list = $('doc-search-results');
+  list.replaceChildren(element('li', 'muted', 'Recherche…'));
+  const { results, warning } = await window.localia.semanticSearch(project.id, query);
+  list.replaceChildren();
+  if (warning) notice(`Recherche par le sens indisponible (${warning}) : recherche par les mots.`);
+  if (!results.length) {
+    list.append(element('li', 'muted', 'Aucun passage trouvé.'));
+    return;
+  }
+  for (const r of results) {
+    const li = element('li', 'doc-hit');
+    const place = (PLACES[r.type] || 'section') + ' ' + r.page;
+    li.append(
+      element('strong', '', `${r.name} — ${tr(r.type === 'image' ? 'photo' : place)}`),
+      element(
+        'span',
+        'doc-hit-mode ' + r.mode,
+        tr(r.mode === 'sens' ? 'Par le sens' : 'Par les mots'),
+      ),
+      element('p', '', r.excerpt),
+    );
+    // Lecteur du document, ouvert à cette page, mots de la recherche surlignés.
+    if (r.docId) {
+      const read = element('button', 'link', 'Lire la page');
+      read.type = 'button';
+      read.onclick = guard(() =>
+        openDocumentReader(
+          project,
+          r.docId,
+          r.page,
+          query.split(/\s+/).filter((w) => w.length >= 4),
+        ),
+      );
+      li.append(read);
+    }
+    list.append(li);
+  }
+});
+$('semantic-install').onclick = guard(async () => {
+  $('semantic-install').disabled = true;
+  $('semantic-progress').hidden = false;
+  $('semantic-progress').removeAttribute('value');
+  try {
+    await window.localia.semanticInstall();
+    notice(
+      'Recherche par le sens installée : les documents seront indexés à la première recherche.',
+    );
+  } finally {
+    $('semantic-install').disabled = false;
+    $('semantic-progress').hidden = true;
+    await refreshSemanticState();
+  }
+});
+window.localia.onProgress(({ kind, data }) => {
+  if (kind === 'semantic-install' && data.total)
+    $('semantic-progress').value = Math.round((100 * (data.completed || 0)) / data.total);
+  if (kind === 'semantic-progress')
+    $('semantic-state').textContent =
+      `Indexation par le sens : ${data.name} (${data.done}/${data.total} passages)…`;
 });
 
 function resetNoteForm() {

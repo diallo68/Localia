@@ -163,8 +163,36 @@ const readJson = async (profile, name) => {
             models: [
               { name: 'petit:1b', size: 1e9 },
               { name: 'grand:8b', size: 5e9 },
+              // Modèle de recherche par le sens, une fois « installé » (absent de la liste du chat).
+              ...(global.embedInstalled ? [{ name: 'embeddinggemma:latest', size: 6e8 }] : []),
             ],
           });
+        // Embeddings simulés : un axe par thème, pour trouver un passage sans mot commun.
+        if (endpoint === '/api/embed') {
+          global.embedCalls = (global.embedCalls || 0) + body.input.length;
+          const themes = [
+            ['mildiou', 'maladie', 'champignon', 'parcelle'],
+            ['pluie', 'précipitation', 'mm', 'météo'],
+          ];
+          return Response.json({
+            embeddings: body.input.map((text) => {
+              const low = text.toLowerCase();
+              return themes.map((words) => words.filter((w) => low.includes(w)).length + 0.01);
+            }),
+          });
+        }
+        if (endpoint === '/api/pull' && body?.model === 'embeddinggemma') {
+          global.embedInstalled = true;
+          return new Response(
+            [
+              { status: 'pulling manifest' },
+              { status: 'downloading', total: 100, completed: 100 },
+              { status: 'success' },
+            ]
+              .map((l) => JSON.stringify(l))
+              .join('\n') + '\n',
+          );
+        }
         if (endpoint === '/api/show')
           return Response.json({
             // grand:8b lit les photos ; petit:1b non.
@@ -421,6 +449,55 @@ const readJson = async (profile, name) => {
     });
     const projectDocIds = (await readJson(profile, 'projects.json'))[0].documents.map((d) => d.id);
     assert.equal(projectDocIds.length, 2);
+    // Recherche dans les documents : par les mots, puis par le sens une fois le modèle installé.
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#semantic-state').textContent ===
+        'Recherche par les mots seulement.',
+    );
+    await page.locator('#doc-search-input').fill('mildiou');
+    await page.locator('#doc-search-input').press('Enter');
+    await page.locator('.doc-hit').first().waitFor();
+    assert.match(
+      await page.locator('.doc-hit').first().textContent(),
+      /présentation\.pptx — diapositive 1Par les mots/,
+    );
+    await page.locator('#doc-search-input').fill('champignon des cultures');
+    await page.locator('#doc-search-input').press('Enter');
+    await page.waitForFunction(
+      () => document.querySelector('#doc-search-results').textContent === 'Aucun passage trouvé.',
+    );
+    await page.locator('#semantic-install').click();
+    await page.waitForFunction(() =>
+      document
+        .querySelector('#semantic-state')
+        .textContent.startsWith('Recherche par le sens active (embeddinggemma:latest)'),
+    );
+    assert.equal(await page.locator('#semantic-install').isVisible(), false);
+    await page.locator('#doc-search-input').press('Enter');
+    await page.locator('.doc-hit-mode.sens').first().waitFor();
+    // Sans mot commun avec la recherche : les passages du thème (mildiou, parcelles) remontent.
+    assert.match(await page.locator('#doc-search-results').textContent(), /Mildiou observé/);
+    assert.match(await page.locator('.doc-hit').first().textContent(), /Parcelle|Mildiou/);
+    // « Lire la page » ouvre le lecteur du document à la page du passage.
+    await page.locator('.doc-hit button.link').first().click();
+    await page.waitForFunction(() => !document.querySelector('#project-reader').hidden);
+    assert.match(await page.locator('#reader-title').textContent(), /Parcelle|Mildiou|—/);
+    const indexed = await fs.readdir(path.join(profile, 'documents', 'sens'));
+    assert.equal(indexed.length, 2, 'un index par document');
+    // Deuxième recherche : les index sont relus, seule la question est envoyée au modèle.
+    const embedBefore = await app.evaluate(() => global.embedCalls);
+    await page.locator('#doc-search-input').press('Enter');
+    await page.waitForFunction(() => document.querySelector('.doc-hit'));
+    await page.waitForTimeout(300);
+    assert.equal(await app.evaluate(() => global.embedCalls), embedBefore + 1);
+    // Le modèle de recherche n'apparaît pas parmi les modèles de conversation.
+    await page.locator('#refresh').dispatchEvent('click');
+    await page.waitForTimeout(500);
+    assert.equal(
+      await page.locator('#model option').evaluateAll((o) => o.some((x) => /embed/.test(x.value))),
+      false,
+    );
     await page.locator('#chat-tab').click();
     // Réponse qui cite les documents du projet : chaque source vérifiée dans le panneau.
     await app.evaluate(() => {
@@ -2051,7 +2128,7 @@ const readJson = async (profile, name) => {
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens), aucune erreur JS.',
     );
   } finally {
     await app?.close();

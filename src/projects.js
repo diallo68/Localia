@@ -2,7 +2,8 @@
 let projects = [],
   projectsLoaded = false,
   openProjectId = null,
-  editingNoteId = null;
+  editingNoteId = null,
+  openDeliverableId = null;
 
 const projectById = (id) => projects.find((p) => p.id === id) || null;
 const noteSize = (p) => p.notes.reduce((n, x) => n + (x.title || '').length + x.text.length, 0);
@@ -78,6 +79,8 @@ function renderProjects() {
     button.type = 'button';
     button.onclick = () => {
       openProjectId = p.id;
+      openDeliverableId = null;
+      deliverableEditing = false;
       editingNoteId = null;
       closeNextForm();
       renderProjects();
@@ -99,6 +102,7 @@ function renderProjects() {
       ? ` Au-delà de ${MEMORY_BUDGET.toLocaleString('fr-FR')}, seules les notes les plus proches de chaque question sont envoyées au modèle.`
       : ` Tout est envoyé au modèle (limite : ${MEMORY_BUDGET.toLocaleString('fr-FR')} caractères).`);
   renderProjectPlan(project);
+  renderDeliverables(project);
   renderProjectDocuments(project);
   showReader();
   const notes = $('notes-list');
@@ -183,6 +187,13 @@ function projectTimeline(project) {
     ...(project.steps || [])
       .filter((st) => st.done && st.doneAt)
       .map((st) => ({ at: st.doneAt, icon: 'check', text: `Étape terminée : ${st.text}` })),
+    ...(project.deliverables || []).flatMap((l) =>
+      l.versions.map((v, i) => ({
+        at: v.createdAt,
+        icon: 'file',
+        text: `Livrable : ${l.title} (version ${i + 1})`,
+      })),
+    ),
     ...conversations
       .filter((c) => c.projectId === project.id && c.messages.length)
       .map((c) => ({ at: c.updatedAt, icon: 'message', text: `Conversation : ${c.title}` })),
@@ -337,6 +348,254 @@ async function addStepsFromAnswer(node) {
   notice(`${fresh.length} étape(s) ajoutée(s) au projet « ${project.name} ».`);
 }
 
+// --- Livrables : textes du projet, versions gardées et comparées -------------------------------
+const deliverableById = (project, id) =>
+  (project?.deliverables || []).find((l) => l.id === id) || null;
+const versionLabel = (l, i) =>
+  `Version ${i + 1} · ${shortDate(l.versions[i].createdAt)}` +
+  (l.versions[i].origin === 'answer' ? ' · IA' : '');
+let deliverableEditing = false;
+
+function renderDeliverables(project) {
+  const deliverables = project.deliverables || (project.deliverables = []);
+  const list = $('deliverables-list');
+  list.replaceChildren();
+  if (!deliverables.length)
+    list.append(
+      element(
+        'p',
+        'plan-empty muted',
+        'Rapport, courrier, synthèse… Enregistrez une réponse comme livrable : chaque modification devient une version que vous pouvez comparer.',
+      ),
+    );
+  for (const l of deliverables) {
+    const card = element(
+      'button',
+      'deliverable-card' + (l.id === openDeliverableId ? ' selected' : ''),
+    );
+    card.type = 'button';
+    card.setAttribute('aria-pressed', String(l.id === openDeliverableId));
+    const last = l.versions.at(-1);
+    card.append(
+      iconNode('file'),
+      element('strong', '', l.title),
+      element('small', 'muted', `${l.versions.length} version(s) · ${shortDate(last.createdAt)}`),
+    );
+    card.onclick = () => {
+      openDeliverableId = l.id === openDeliverableId ? null : l.id;
+      deliverableEditing = false;
+      $('deliverable-version').dataset.id = '';
+      renderDeliverables(project);
+    };
+    list.append(card);
+  }
+  const l = deliverableById(project, openDeliverableId);
+  $('deliverable-detail').hidden = !l;
+  if (!l) return;
+  if (document.activeElement !== $('deliverable-title')) $('deliverable-title').value = l.title;
+  // Version affichée (la dernière par défaut) et version de comparaison (aucune par défaut).
+  const versionSelect = $('deliverable-version');
+  const fresh = versionSelect.dataset.id !== l.id;
+  const shown = fresh
+    ? l.versions.length - 1
+    : Math.min(Number(versionSelect.value), l.versions.length - 1);
+  versionSelect.replaceChildren(...l.versions.map((_, i) => new Option(versionLabel(l, i), i)));
+  versionSelect.value = String(shown);
+  versionSelect.dataset.id = l.id;
+  const compareSelect = $('deliverable-compare');
+  const against = fresh ? '' : compareSelect.value;
+  compareSelect.replaceChildren(new Option('—', ''));
+  l.versions.forEach((_, i) => i !== shown && compareSelect.add(new Option(versionLabel(l, i), i)));
+  compareSelect.value = against !== String(shown) && l.versions[against] ? against : '';
+  const text = l.versions[shown].text;
+  const view = $('deliverable-view');
+  const changes = $('deliverable-changes');
+  if (compareSelect.value !== '') {
+    const before = l.versions[Number(compareSelect.value)].text;
+    const parts = diffWords(before, text);
+    const { added, removed } = diffStats(parts);
+    changes.textContent =
+      added || removed
+        ? `Par rapport à la version ${Number(compareSelect.value) + 1} : ${added} mot(s) ajouté(s), ${removed} retiré(s).`
+        : 'Les deux versions sont identiques.';
+    view.className = 'deliverable-view diff';
+    view.replaceChildren(
+      ...parts.map((p) =>
+        p.type === 'same'
+          ? document.createTextNode(p.text)
+          : element(p.type === 'add' ? 'ins' : 'del', '', p.text),
+      ),
+    );
+  } else {
+    changes.textContent = '';
+    view.className = 'markdown deliverable-view';
+    showMarkdown(view, text);
+  }
+  view.hidden = deliverableEditing;
+  $('deliverable-editor').hidden = !deliverableEditing;
+  $('deliverable-save').hidden = !deliverableEditing;
+  $('deliverable-cancel').hidden = !deliverableEditing;
+  $('deliverable-edit').hidden = deliverableEditing;
+  $('deliverable-restore').hidden = deliverableEditing || shown === l.versions.length - 1;
+  $('deliverable-compare').disabled = deliverableEditing;
+}
+// Réponse enregistrée comme nouveau livrable, ou comme nouvelle version d'un livrable.
+async function saveDeliverable(projectId, deliverableId, text, model, question) {
+  const project = projectById(projectId);
+  if (!project) throw new Error('Projet introuvable : il a peut-être été supprimé.');
+  let deliverable = deliverableId && deliverableById(project, deliverableId);
+  if (deliverableId && !deliverable) throw new Error('Livrable introuvable : il a été supprimé.');
+  const version = {
+    id: crypto.randomUUID(),
+    text,
+    createdAt: new Date().toISOString(),
+    origin: 'answer',
+    model: model || undefined,
+  };
+  if (deliverable) deliverable.versions.push(version);
+  else {
+    const title = (question || current?.title || 'Livrable')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 80);
+    deliverable = { id: crypto.randomUUID(), title, versions: [version] };
+    (project.deliverables ||= []).push(deliverable);
+  }
+  await persistProjects();
+  notice(
+    `« ${deliverable.title} » : version ${deliverable.versions.length} enregistrée dans le projet « ${project.name} ».`,
+  );
+}
+const openDeliverable = () => {
+  const project = projectById(openProjectId);
+  return [project, deliverableById(project, openDeliverableId)];
+};
+$('deliverable-new').onclick = guard(async () => {
+  const project = projectById(openProjectId);
+  if (!project) return;
+  const deliverable = {
+    id: crypto.randomUUID(),
+    title: `Livrable ${(project.deliverables || []).length + 1}`,
+    versions: [
+      { id: crypto.randomUUID(), text: '', createdAt: new Date().toISOString(), origin: 'edit' },
+    ],
+  };
+  (project.deliverables ||= []).push(deliverable);
+  openDeliverableId = deliverable.id;
+  deliverableEditing = true;
+  $('deliverable-editor').value = '';
+  $('deliverable-version').dataset.id = '';
+  await persistProjects();
+  $('deliverable-title').select();
+});
+$('deliverable-title').onchange = guard(async () => {
+  const [, l] = openDeliverable();
+  if (!l) return;
+  l.title = $('deliverable-title').value.trim() || l.title;
+  await persistProjects();
+});
+for (const id of ['deliverable-version', 'deliverable-compare'])
+  $(id).onchange = () => renderDeliverables(projectById(openProjectId));
+$('deliverable-edit').onclick = () => {
+  const [project, l] = openDeliverable();
+  if (!l) return;
+  $('deliverable-editor').value = l.versions[Number($('deliverable-version').value)].text;
+  $('deliverable-compare').value = '';
+  deliverableEditing = true;
+  renderDeliverables(project);
+  $('deliverable-editor').focus();
+};
+$('deliverable-cancel').onclick = () => {
+  deliverableEditing = false;
+  renderDeliverables(projectById(openProjectId));
+};
+$('deliverable-save').onclick = guard(async () => {
+  const [project, l] = openDeliverable();
+  if (!l) return;
+  const text = $('deliverable-editor').value;
+  const last = l.versions.at(-1);
+  // Premier texte d'un livrable vide : il remplace la version vide au lieu d'en ajouter une.
+  if (!last.text && l.versions.length === 1)
+    Object.assign(last, { text, createdAt: new Date().toISOString() });
+  else if (text !== last.text)
+    l.versions.push({
+      id: crypto.randomUUID(),
+      text,
+      createdAt: new Date().toISOString(),
+      origin: 'edit',
+    });
+  deliverableEditing = false;
+  $('deliverable-version').dataset.id = '';
+  await persistProjects();
+  notice(`« ${l.title} » : version ${l.versions.length} enregistrée.`);
+  renderProjects();
+});
+$('deliverable-restore').onclick = guard(async () => {
+  const [, l] = openDeliverable();
+  if (!l) return;
+  const index = Number($('deliverable-version').value);
+  l.versions.push({
+    id: crypto.randomUUID(),
+    text: l.versions[index].text,
+    createdAt: new Date().toISOString(),
+    origin: 'edit',
+  });
+  $('deliverable-version').dataset.id = '';
+  await persistProjects();
+  notice(
+    `« ${l.title} » : la version ${index + 1} redevient la version en cours (version ${l.versions.length}).`,
+  );
+});
+// L'IA retravaille la version affichée, dans une conversation du projet.
+$('deliverable-improve').onclick = () => {
+  const [, l] = openDeliverable();
+  if (!l) return;
+  const text = l.versions[Number($('deliverable-version').value)].text;
+  $('project-ask').click();
+  $('prompt').value =
+    `Améliore ce livrable « ${l.title} » : clarté, structure, exactitude, sans rien inventer. ` +
+    `Donne le texte complet de la nouvelle version.\n\n---\n${text}`;
+  $('prompt').focus();
+};
+// Export du livrable affiché, avec les mêmes formats que les réponses.
+function deliverableContent() {
+  const [, l] = openDeliverable();
+  const box = document.createElement('div');
+  showMarkdown(box, l.versions[Number($('deliverable-version').value)].text);
+  return [l, box];
+}
+$('deliverable-pdf').onclick = guard(async () => {
+  const [l, box] = deliverableContent();
+  const saved = await window.localia.exportPdf({
+    title: l.title,
+    question: '',
+    html: answerHtml(box),
+    model: '',
+  });
+  if (saved) notice(`${tr('Réponse enregistrée :')} ${saved}`);
+});
+$('deliverable-word').onclick = guard(async () => {
+  const [l, box] = deliverableContent();
+  const saved = await window.localia.exportDocx({
+    title: l.title,
+    question: '',
+    blocks: answerBlocks(box),
+    model: '',
+  });
+  if (saved) notice(`${tr('Réponse enregistrée :')} ${saved}`);
+});
+$('deliverable-delete').onclick = guard(async () => {
+  const [project, l] = openDeliverable();
+  if (
+    !l ||
+    !confirm(`Supprimer le livrable « ${l.title} » et ses ${l.versions.length} version(s) ?`)
+  )
+    return;
+  project.deliverables = project.deliverables.filter((x) => x !== l);
+  openDeliverableId = null;
+  await persistProjects();
+});
+
 function resetNoteForm() {
   editingNoteId = null;
   $('note-form').reset();
@@ -361,6 +620,7 @@ $('project-form').onsubmit = guard(async (event) => {
     dueDate: '',
     steps: [],
     decisions: [],
+    deliverables: [],
     notes: [],
     documents: [],
   };

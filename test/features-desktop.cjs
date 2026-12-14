@@ -540,6 +540,55 @@ const readJson = async (profile, name) => {
       plan.steps.map((st) => st.text),
       ['Rédiger le chapitre 3', 'Relire la bibliographie', 'Préparer les diapositives', 'Répéter'],
     );
+    // Livrable : une réponse enregistrée, modifiée (nouvelle version), comparée, restaurée.
+    const lastAnswer = page.locator('.message.assistant').last();
+    await lastAnswer.getByRole('button', { name: 'Enregistrer comme livrable' }).click();
+    await lastAnswer.getByRole('button', { name: 'Nouveau livrable', exact: true }).click();
+    await page.waitForFunction(() =>
+      /version 1 enregistrée dans le projet « Thèse »/.test(
+        document.querySelector('#notice').textContent,
+      ),
+    );
+    await page.locator('#projects-tab').click();
+    await page.locator('.deliverable-card').first().click();
+    await page.locator('#deliverable-title').fill('Plan de soutenance');
+    await page.locator('#deliverable-title').dispatchEvent('change');
+    assert.match(
+      await page.locator('#deliverable-view').textContent(),
+      /Préparer les diapositives/,
+    );
+    await page.locator('#deliverable-edit').click();
+    await page
+      .locator('#deliverable-editor')
+      .fill('1. Relire la bibliographie\n2. Préparer les diapositives en anglais\n3. Répéter');
+    await page.locator('#deliverable-save').click();
+    await page.waitForFunction(() =>
+      document.querySelector('#notice').textContent.includes('version 2 enregistrée'),
+    );
+    await page.locator('#deliverable-compare').selectOption('0');
+    await page.waitForFunction(() => document.querySelector('#deliverable-view ins'));
+    assert.equal(await page.locator('#deliverable-view ins').textContent(), ' en anglais');
+    assert.equal(
+      await page.locator('#deliverable-changes').textContent(),
+      'Par rapport à la version 1 : 2 mot(s) ajouté(s), 0 retiré(s).',
+    );
+    await page.locator('#deliverable-version').selectOption('0');
+    await page.locator('#deliverable-restore').click();
+    await page.waitForFunction(() =>
+      document.querySelector('#notice').textContent.includes('la version 1 redevient'),
+    );
+    await settleWrites();
+    const deliverable = (await readJson(profile, 'projects.json'))[0].deliverables[0];
+    assert.equal(deliverable.title, 'Plan de soutenance');
+    assert.deepEqual(
+      deliverable.versions.map((v) => v.origin),
+      ['answer', 'edit', 'edit'],
+    );
+    assert.equal(deliverable.versions[2].text, deliverable.versions[0].text);
+    assert.match(
+      await page.locator('#project-timeline').textContent(),
+      /Livrable : Plan de soutenance \(version 3\)/,
+    );
     await page.locator('#projects-tab').click();
     await fs.rm(projectFiles, { recursive: true, force: true });
     page.once('dialog', (dialog) => dialog.accept());
@@ -2002,7 +2051,7 @@ const readJson = async (profile, name) => {
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions), aucune erreur JS.',
     );
   } finally {
     await app?.close();

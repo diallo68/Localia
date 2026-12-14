@@ -702,6 +702,39 @@ function answerBlocks(container) {
 }
 // Sous chaque réponse : copier, écouter, régénérer (dernière réponse), exporter (PDF ou Word),
 // ajouter à la mémoire du projet ; puis la vitesse de génération.
+// Menu déroulant sous une réponse (export, livrable) : un bouton à icône, une liste d'actions.
+function popMenu(bar, icon, label, extraClass = '') {
+  const menu = element('div', 'export-menu ' + extraClass);
+  const toggle = iconAction(menu, icon, label);
+  toggle.setAttribute('aria-haspopup', 'true');
+  toggle.setAttribute('aria-expanded', 'false');
+  const list = element('div');
+  list.hidden = true;
+  const close = () => {
+    list.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('click', outside, true);
+  };
+  const outside = (event) => !menu.contains(event.target) && close();
+  toggle.onclick = () => {
+    if (!list.hidden) return close();
+    list.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    document.addEventListener('click', outside, true);
+  };
+  const add = (text, fn) => {
+    const button = element('button', 'answer-action', tr(text));
+    button.type = 'button';
+    button.onclick = guard(async () => {
+      close();
+      await fn();
+    });
+    list.append(button);
+  };
+  menu.append(list);
+  bar.append(menu);
+  return { menu, add };
+}
 function iconAction(bar, icon, label, fn, extraClass = '') {
   const button = element('button', 'answer-action icon-only ' + extraClass);
   button.type = 'button';
@@ -738,33 +771,7 @@ function answerActions(message, question, content, last) {
   if (last && canResend(question))
     iconAction(bar, 'retry', 'Régénérer la réponse', () => resend(question.content, 2));
   // Export : un menu, deux formats.
-  const menu = element('div', 'export-menu');
-  const toggle = iconAction(menu, 'download', 'Exporter');
-  toggle.setAttribute('aria-haspopup', 'true');
-  toggle.setAttribute('aria-expanded', 'false');
-  const list = element('div');
-  list.hidden = true;
-  const close = () => {
-    list.hidden = true;
-    toggle.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('click', outside, true);
-  };
-  const outside = (event) => !menu.contains(event.target) && close();
-  toggle.onclick = () => {
-    if (!list.hidden) return close();
-    list.hidden = false;
-    toggle.setAttribute('aria-expanded', 'true');
-    document.addEventListener('click', outside, true);
-  };
-  const format = (label, fn) => {
-    const button = element('button', 'answer-action', tr(label));
-    button.type = 'button';
-    button.onclick = guard(async () => {
-      close();
-      await fn();
-    });
-    list.append(button);
-  };
+  const { add: format } = popMenu(bar, 'download', 'Exporter');
   format('Exporter en PDF', async () => {
     const saved = await window.localia.exportPdf({
       title: current?.title || 'Réponse de Localia',
@@ -783,8 +790,6 @@ function answerActions(message, question, content, last) {
     });
     if (saved) notice(`${tr('Réponse enregistrée :')} ${saved}`);
   });
-  menu.append(list);
-  bar.append(menu);
   iconAction(
     bar,
     'folder',
@@ -792,6 +797,19 @@ function answerActions(message, question, content, last) {
     () => addToMemory(message.content, question?.content, message),
     'remember',
   );
+  // Livrable du projet : nouveau, ou nouvelle version d'un livrable existant (projet et livrable
+  // relus au clic : la liste des projets est remplacée à chaque enregistrement).
+  const project = current?.projectId && projectById(current.projectId);
+  if (project) {
+    const save = popMenu(bar, 'file-plus', 'Enregistrer comme livrable', 'deliverable-menu');
+    save.add('Nouveau livrable', () =>
+      saveDeliverable(project.id, null, message.content, message.model, question?.content),
+    );
+    for (const l of (project.deliverables || []).slice(-8))
+      save.add(`Nouvelle version de « ${l.title} »`, () =>
+        saveDeliverable(project.id, l.id, message.content, message.model),
+      );
+  }
   if (current?.projectId && /^\s*(?:\d+[.)]|[-*•])\s+\S/m.test(message.content))
     iconAction(
       bar,

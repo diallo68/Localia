@@ -14,6 +14,9 @@ const LIMITS = {
   step: 300,
   decisions: 500,
   decision: 1000,
+  deliverables: 50,
+  versions: 30,
+  version: 100000,
 };
 const DOCUMENT_TYPES = ['pdf', 'word', 'excel', 'powerpoint', 'table', 'text', 'image'];
 const count = (value) => (Number.isInteger(value) && value >= 0 ? value : undefined);
@@ -68,6 +71,9 @@ function normalizeProjects(raw) {
     const decisions = Array.isArray(p.decisions) ? p.decisions : [];
     if (decisions.length > LIMITS.decisions)
       throw new Error(`Projet « ${name} » : trop de décisions.`);
+    const deliverables = Array.isArray(p.deliverables) ? p.deliverables : [];
+    if (deliverables.length > LIMITS.deliverables)
+      throw new Error(`Projet « ${name} » : ${LIMITS.deliverables} livrables au plus.`);
     const dueDate = text(p.dueDate, 10, 'Échéance');
     if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate))
       throw new Error('Échéance invalide (date attendue).');
@@ -88,6 +94,27 @@ function normalizeProjects(raw) {
           text: body,
           done: st.done === true,
           doneAt: st.done === true && typeof st.doneAt === 'string' ? st.doneAt : undefined,
+        };
+      }),
+      // Livrables : textes produits pour le projet, chaque modification gardée comme une version.
+      deliverables: deliverables.map((l) => {
+        if (!l || typeof l.id !== 'string') throw new Error('Livrable sans identifiant.');
+        const title = text(l.title, LIMITS.title, 'Titre du livrable').trim() || 'Livrable';
+        const versions = Array.isArray(l.versions) ? l.versions : [];
+        if (!versions.length) throw new Error(`Livrable « ${title} » : au moins une version.`);
+        return {
+          id: l.id,
+          title,
+          versions: versions.slice(-LIMITS.versions).map((v) => {
+            if (!v || typeof v.id !== 'string') throw new Error('Version sans identifiant.');
+            return {
+              id: v.id,
+              text: text(v.text, LIMITS.version, 'Version'),
+              createdAt: typeof v.createdAt === 'string' ? v.createdAt : new Date().toISOString(),
+              origin: ['answer', 'edit'].includes(v.origin) ? v.origin : 'edit',
+              model: typeof v.model === 'string' ? v.model.slice(0, 200) : undefined,
+            };
+          }),
         };
       }),
       decisions: decisions.map((d) => {

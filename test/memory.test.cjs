@@ -143,3 +143,51 @@ test('projet par objectif : objectif, avancement et décisions envoyés au modè
   assert.deepEqual(memory.notes, []);
   assert.equal(memory.partial, false);
 });
+
+test('livrables : versions gardées dans l’ordre, tailles bornées, anciens projets acceptés', () => {
+  const [p] = normalizeProjects([
+    {
+      ...framed,
+      deliverables: [
+        {
+          id: 'l1',
+          title: ' Synthèse pour la banque ',
+          versions: [
+            {
+              id: 'v1',
+              text: 'Première version',
+              createdAt: '2026-12-01T10:00:00Z',
+              origin: 'answer',
+            },
+            { id: 'v2', text: 'Version relue', createdAt: '2026-12-02T10:00:00Z', origin: 'edit' },
+          ],
+        },
+      ],
+    },
+  ]);
+  assert.equal(p.deliverables[0].title, 'Synthèse pour la banque');
+  assert.deepEqual(
+    p.deliverables[0].versions.map((v) => [v.id, v.origin]),
+    [
+      ['v1', 'answer'],
+      ['v2', 'edit'],
+    ],
+  );
+  assert.deepEqual(normalizeProjects([{ id: 'x', name: 'Ancien' }])[0].deliverables, []);
+  assert.throws(
+    () => normalizeProjects([{ ...framed, deliverables: [{ id: 'l', title: 'T', versions: [] }] }]),
+    /au moins une version/,
+  );
+  assert.throws(
+    () =>
+      normalizeProjects([
+        {
+          ...framed,
+          deliverables: [
+            { id: 'l', title: 'T', versions: [{ id: 'v', text: 'x'.repeat(100001) }] },
+          ],
+        },
+      ]),
+    /trop long/,
+  );
+});

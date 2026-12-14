@@ -1314,6 +1314,23 @@ const EN = {
   'Étapes du Benchmark': 'Benchmark steps',
   'Lancer une série': 'Run a series',
   'Résultats et notation': 'Results and grading',
+  // Livrables : versions, comparaison, export.
+  Livrables: 'Deliverables',
+  Modifier: 'Edit',
+  'Comparer avec': 'Compare with',
+  '＋ Nouveau livrable': '＋ New deliverable',
+  'Titre du livrable': 'Deliverable title',
+  'Version affichée': 'Version shown',
+  'Texte du livrable': 'Deliverable text',
+  'Enregistrer comme nouvelle version': 'Save as a new version',
+  'Améliorer avec l’IA': 'Improve with AI',
+  'Revenir à cette version': 'Restore this version',
+  'Supprimer le livrable': 'Delete the deliverable',
+  'Enregistrer comme livrable': 'Save as a deliverable',
+  'Nouveau livrable': 'New deliverable',
+  'Rapport, courrier, synthèse… Enregistrez une réponse comme livrable : chaque modification devient une version que vous pouvez comparer.':
+    'Report, letter, summary… Save an answer as a deliverable: every change becomes a version you can compare.',
+  'Les deux versions sont identiques.': 'The two versions are identical.',
   // Projets par objectif : objectif, échéance, étapes, décisions, chronologie.
   Objectif: 'Goal',
   'Objectif du projet': 'Project goal',
@@ -1746,6 +1763,31 @@ const EN_PATTERNS = [
   [/^Étape terminée : (.*)$/, 'Step done: $1'],
   [/^Conversation : (.*)$/, 'Conversation: $1'],
   [/^Note : (.*)$/, 'Note: $1'],
+  [
+    /^Version (\d+) · (.*?)( · IA)?$/,
+    (t) => t.replace(/^Version/, 'Version').replace(/ · IA$/, ' · AI'),
+  ],
+  [/^(\d+) version\(s\) · (.*)$/, '$1 version(s) · $2'],
+  [/^Nouvelle version de « (.*) »$/, 'New version of “$1”'],
+  [
+    /^Par rapport à la version (\d+) : (\d+) mot\(s\) ajouté\(s\), (\d+) retiré\(s\)\.$/,
+    'Compared with version $1: $2 word(s) added, $3 removed.',
+  ],
+  [
+    /^« (.*) » : version (\d+) enregistrée dans le projet « (.*) »\.$/,
+    '“$1”: version $2 saved in the project “$3”.',
+  ],
+  [/^« (.*) » : version (\d+) enregistrée\.$/, '“$1”: version $2 saved.'],
+  [
+    /^« (.*) » : la version (\d+) redevient la version en cours \(version (\d+)\)\.$/,
+    '“$1”: version $2 is the current version again (version $3).',
+  ],
+  [/^Livrable : (.*) \(version (\d+)\)$/, 'Deliverable: $1 (version $2)'],
+  [/^Livrable (\d+)$/, 'Deliverable $1'],
+  [
+    /^Supprimer le livrable « (.*) » et ses (\d+) version\(s\) \?$/,
+    'Delete the deliverable “$1” and its $2 version(s)?',
+  ],
   [/^(\d+) étape\(s\) ajoutée\(s\) au projet « (.*) »\.$/, '$1 step(s) added to the project “$2”.'],
   [
     /^Objectif, étapes et décisions du projet « (.*) » transmis\.$/,

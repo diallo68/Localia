@@ -163,6 +163,32 @@ write('projects.json', [
       done: days !== undefined,
       doneAt: days !== undefined ? iso(days * 24) : undefined,
     })),
+    deliverables: [
+      {
+        id: 'l1',
+        title: t('Synthèse pour la banque', 'Summary for the bank'),
+        versions: [
+          {
+            id: 'v1',
+            origin: 'answer',
+            createdAt: iso(72),
+            text: t(
+              '## Synthèse\n\nLe chiffre d’affaires 2025 atteint 412 000 €, en hausse de 6 %. Le four actuel doit être remplacé ; un four à sole coûte 38 000 €.\n\nNous demandons un prêt de 30 000 €.',
+              '## Summary\n\n2025 revenue reached €412,000, up 6%. The current oven must be replaced; a deck oven costs €38,000.\n\nWe are asking for a €30,000 loan.',
+            ),
+          },
+          {
+            id: 'v2',
+            origin: 'edit',
+            createdAt: iso(20),
+            text: t(
+              '## Synthèse\n\nLe chiffre d’affaires 2025 atteint 412 000 €, en hausse de 6 % grâce à l’ouverture du dimanche. Le four actuel doit être remplacé ; un four à sole coûte 38 000 €.\n\nNous demandons un prêt de 30 000 € sur 7 ans, le reste étant financé par la trésorerie.',
+              '## Summary\n\n2025 revenue reached €412,000, up 6% thanks to Sunday opening. The current oven must be replaced; a deck oven costs €38,000.\n\nWe are asking for a €30,000 loan over 7 years, the rest paid from cash.',
+            ),
+          },
+        ],
+      },
+    ],
     decisions: [
       {
         id: 'd1',

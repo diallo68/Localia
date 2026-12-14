@@ -999,6 +999,38 @@
               <ol id="project-timeline" class="timeline"></ol>
             </section>
           </div>
+          <section class="deliverables" aria-labelledby="deliverables-title">
+            <div class="plan-head">
+              <h3 id="deliverables-title">Livrables</h3>
+              <button id="deliverable-new" type="button">＋ Nouveau livrable</button>
+            </div>
+            <div id="deliverables-list" class="deliverables-list"></div>
+            <article id="deliverable-detail" class="deliverable-detail" hidden>
+              <div class="deliverable-head">
+                <label class="sr-only" for="deliverable-title">Titre du livrable</label
+                ><input id="deliverable-title" maxlength="200" />
+                <label class="sr-only" for="deliverable-version">Version affichée</label
+                ><select id="deliverable-version"></select>
+                <label for="deliverable-compare">Comparer avec</label
+                ><select id="deliverable-compare"></select>
+              </div>
+              <p id="deliverable-changes" class="deliverable-changes"></p>
+              <div id="deliverable-view" class="markdown deliverable-view"></div>
+              <label class="sr-only" for="deliverable-editor">Texte du livrable</label>
+              <textarea id="deliverable-editor" rows="16" maxlength="100000" hidden></textarea>
+              <div class="input-row deliverable-actions">
+                <button id="deliverable-edit" type="button">Modifier</button
+                ><button id="deliverable-save" class="primary" type="button" hidden>
+                  Enregistrer comme nouvelle version</button
+                ><button id="deliverable-cancel" type="button" hidden>Annuler</button
+                ><button id="deliverable-improve" type="button">Améliorer avec l’IA</button
+                ><button id="deliverable-restore" type="button">Revenir à cette version</button
+                ><button id="deliverable-pdf" type="button">Exporter en PDF</button
+                ><button id="deliverable-word" type="button">Exporter en Word</button
+                ><button id="deliverable-delete" type="button">Supprimer le livrable</button>
+              </div>
+            </article>
+          </section>
           <h3>Documents</h3>
           <div id="project-drop" class="project-drop">
             <button id="project-add-docs" class="primary" type="button">
@@ -1689,6 +1721,7 @@
     <script src="memory.js"></script>
     <script src="search.js"></script>
     <script src="routines.js"></script>
+    <script src="diff.js"></script>
     <script src="bibliography.js"></script>
     <script src="actions.js"></script>
     <script src="skills.js"></script>

@@ -2227,6 +2227,21 @@ const readJson = async (profile, name) => {
           return {
             stdout: `${process.mainModule.require('node:path').join(process.mainModule.require('node:os').homedir(), 'Documents', 'facture-novembre.pdf')}\n`,
           };
+        // Pilotage (étape 3) : liste des apps, lecture d'une fenêtre, action.
+        if (cmd === 'osascript' && args[0] === '-l') {
+          const script = args[3];
+          if (script.includes('backgroundOnly')) return { stdout: '["Mail","Terminal"]' };
+          if (script.includes('ELEMENT_CHANGED')) return { stdout: 'ok' };
+          return {
+            stdout: JSON.stringify({
+              window: 'Nouveau message',
+              elements: [
+                { path: [1, 2], role: 'AXTextField', name: 'À', value: '', enabled: true },
+                { path: [2], role: 'AXButton', name: 'Envoyer', enabled: true },
+              ],
+            }),
+          };
+        }
         if (cmd === 'shortcuts' && args[0] === 'list')
           return { stdout: 'Facturation (3F64A182-1111-2222-3333-444455556666)\n' };
         return { stdout: '' };
@@ -2314,6 +2329,64 @@ const readJson = async (profile, name) => {
       ([c, a]) => c === 'shortcuts' && a[0] === 'run',
     );
     assert.equal(run[1][1], '3F64A182-1111-2222-3333-444455556666');
+
+    // Pilotage d'une application (expérimental) : désactivé par défaut, applications bloquées
+    // absentes, une étape validée à la fois, fin annoncée par le modèle, Échap arrête.
+    await page.locator('#agent-ui summary').click();
+    assert.equal(await page.locator('#agent-ui-controls').isHidden(), true);
+    await page.locator('#agent-ui-enabled').check();
+    await page.waitForFunction(() => document.querySelector('#agent-ui-app').options.length === 1);
+    assert.equal(await page.locator('#agent-ui-app').inputValue(), 'Mail');
+    await app.evaluate(() => {
+      global.uiReplies = [
+        '```json\n{"action":"type","element":1,"text":"awa@exemple.fr","reason":"destinataire"}\n```',
+        '```json\n{"action":"done","summary":"Destinataire saisi."}\n```',
+      ];
+      Object.defineProperty(global, 'chatReply', {
+        configurable: true,
+        get: () => global.uiReplies.shift(),
+      });
+    });
+    await page.locator('#agent-request').fill('Mets Awa en destinataire');
+    await page.locator('#agent-ui-start').click();
+    await page.waitForSelector('#agent-ui-steps .agent-step.attente button.primary');
+    assert.match(
+      (await app.evaluate(() => global.requests.at(-1))).messages.at(-1).content,
+      /1\. champ « À »[\s\S]*2\. bouton « Envoyer »/,
+    );
+    await page.locator('#agent-ui-steps .agent-step.attente button.primary').click();
+    await page.waitForFunction(() =>
+      /Objectif atteint/.test(document.querySelector('#agent-ui-status').textContent),
+    );
+    const act = (await app.evaluate(() => global.agentCalls)).find(
+      ([c, a]) => c === 'osascript' && a[3]?.includes('ELEMENT_CHANGED'),
+    );
+    assert.deepEqual(act[1].slice(4), [
+      'Mail',
+      'type',
+      '[1,2]',
+      'AXTextField',
+      'À',
+      'awa@exemple.fr',
+    ]);
+    await page.waitForFunction(() =>
+      /Mail : Écrire/.test(document.querySelector('#agent-journal-list').textContent),
+    );
+    // Échap pendant une étape en attente : le pilotage s'arrête, la fenêtre reste ouverte.
+    await app.evaluate(() => {
+      global.uiReplies = ['```json\n{"action":"click","element":2}\n```'];
+    });
+    await page.locator('#agent-ui-start').click();
+    await page.waitForSelector('#agent-ui-steps .agent-step.sensible.attente');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() =>
+      /Pilotage arrêté/.test(document.querySelector('#agent-ui-status').textContent),
+    );
+    assert.equal(await page.evaluate(() => document.querySelector('#agent-dialog').open), true);
+    await app.evaluate(() => {
+      delete global.chatReply;
+      delete global.uiReplies;
+    });
     await page.locator('#agent-close').click();
     // Windows simulé : actions personnalisées au lieu des Raccourcis, consigne adaptée au système.
     await app.evaluate(() => {
@@ -2376,7 +2449,7 @@ const readJson = async (profile, name) => {
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), Agir (plan vérifié, accord, journal, Raccourcis cochés, fenêtre et actions personnalisées sous Windows), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), Agir (plan vérifié, accord, journal, Raccourcis cochés, fenêtre et actions personnalisées sous Windows, pilotage d’une application), aucune erreur JS.',
     );
   } finally {
     await app?.close();

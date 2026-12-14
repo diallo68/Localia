@@ -38,6 +38,7 @@ netlogModule.installFetchJournal(globalThis, netlog);
 const { modelName, request, readStream, isEmbeddingModel } = require('./ollama.cjs');
 const { createAgent } = require('./agent.cjs');
 const { agentInstruction } = require('./agent-actions.js');
+const agentUi = require('./agent-ui.js');
 const {
   importPdf,
   importWord,
@@ -1751,6 +1752,7 @@ handle('run', async (kind, payload) => {
   // Onglet Fichiers : la question est construite ici, avec le contenu réel du dossier autorisé.
   if (kind === 'files') payload = await filesPayload(payload);
   if (kind === 'agent') payload = await agentPayload(payload);
+  if (kind === 'agentui') payload = await agentUiPayload(payload);
   if (kind === 'routine') payload = await routinePayload(payload);
   // Étapes réelles du traitement, affichées pendant l'attente : lecture des documents,
   // chargement du modèle, génération.
@@ -1841,8 +1843,9 @@ handle('run', async (kind, payload) => {
         kind === 'agent'
           ? agentInstruction(new Date(), appSettings.lang, payload.shortcuts, agentPlatform())
           : null,
-        kind === 'agent' ? null : metier?.instruction,
-        kind === 'agent' ? null : localiaProjects,
+        kind === 'agentui' ? agentUi.agentUiInstruction(appSettings.lang) : null,
+        kind === 'agent' || kind === 'agentui' ? null : metier?.instruction,
+        kind === 'agent' || kind === 'agentui' ? null : localiaProjects,
         modelSettings.system,
         task?.instruction,
         skill?.instruction,
@@ -2796,6 +2799,129 @@ handle('agent-scripts-open', async () => {
   await fs.mkdir(dir, { recursive: true });
   const error = await shell.openPath(dir);
   if (error) throw new Error(error);
+});
+// Étape 3 (expérimental) : pilotage d'une application, une étape validée à la fois. La session
+// (lecture de la fenêtre, étape proposée) reste ici : l'interface ne peut faire exécuter que
+// l'étape que Localia a lue et vérifiée.
+let uiSession = null; // { id, app, goal, read, history, pending, model }
+const uiTrusted = () =>
+  process.env.LOCALIA_TEST_DATA && global.agentRun
+    ? true
+    : process.platform === 'darwin' && systemPreferences.isTrustedAccessibilityClient(false);
+async function uiEnabled() {
+  if (!(await readSettings()).agentUi)
+    throw new Error('Pilotage des applications désactivé : activez-le dans la fenêtre Agir.');
+}
+handle('agent-ui-status', async () => ({
+  enabled: Boolean((await readSettings()).agentUi),
+  trusted: uiTrusted(),
+  // Pilotage : macOS pour l'instant (Windows et Linux à venir).
+  available: agentPlatform() === 'darwin',
+}));
+// Fenêtre système d'autorisation (Accessibilité), après l'explication donnée par Localia.
+handle('agent-ui-request-access', () =>
+  process.platform === 'darwin' ? systemPreferences.isTrustedAccessibilityClient(true) : false,
+);
+handle('agent-ui-apps', async () => {
+  await uiEnabled();
+  return agent.uiApps();
+});
+handle('agent-ui-start', async (payload) => {
+  await uiEnabled();
+  if (!uiTrusted()) throw new Error('Autorisez d’abord Localia dans Accessibilité.');
+  const app = String(payload?.app || '').slice(0, 120);
+  const goal = String(payload?.goal || '')
+    .trim()
+    .slice(0, 2000);
+  if (!app || !goal) throw new Error('Choisissez une application et décrivez l’objectif.');
+  if (agentUi.uiBlocked(app)) throw new Error(`Localia ne pilote pas « ${app} ».`);
+  uiSession = { id: crypto.randomUUID(), app, goal, read: null, history: [], pending: null };
+  return { id: uiSession.id };
+});
+handle('agent-ui-stop', () => {
+  uiSession = null;
+});
+const currentUiSession = (id) => {
+  if (!uiSession || uiSession.id !== id) throw new Error('Pilotage arrêté.');
+  return uiSession;
+};
+// Avant chaque question au modèle : nouvelle lecture de la fenêtre.
+async function agentUiPayload(payload) {
+  await uiEnabled();
+  const session = currentUiSession(payload?.session);
+  if (session.history.length >= agentUi.UI_MAX_STEPS)
+    throw new Error(`Pilotage arrêté après ${agentUi.UI_MAX_STEPS} étapes.`);
+  session.pending = null;
+  session.read = await agent.uiRead(session.app);
+  session.model = payload.model;
+  return {
+    model: payload.model,
+    messages: [
+      {
+        role: 'user',
+        content: agentUi.agentUiPrompt({
+          goal: session.goal,
+          app: session.app,
+          read: session.read,
+          history: session.history,
+        }),
+      },
+    ],
+  };
+}
+// Réponse du modèle → étape vérifiée sur la lecture de la fenêtre, gardée en attente.
+handle('agent-ui-step', (payload) => {
+  const session = currentUiSession(payload?.session);
+  const parsed = agentUi.parseUiStep(payload?.text, session.read || { elements: [] });
+  if (parsed.error) return { error: parsed.error, elements: session.read?.elements.length || 0 };
+  session.pending = parsed.step;
+  const { target, ...step } = parsed.step;
+  return {
+    step: {
+      ...step,
+      target: target && {
+        role: target.role,
+        name: target.name,
+        desc: target.desc,
+        value: target.value,
+      },
+    },
+    elements: session.read?.elements.length || 0,
+  };
+});
+// Exécute l'étape en attente, et seulement elle.
+handle('agent-ui-act', async (payload) => {
+  await uiEnabled();
+  const session = currentUiSession(payload?.session);
+  const step = session.pending;
+  if (!step || !['click', 'type', 'press'].includes(step.action))
+    throw new Error('Aucune étape à faire.');
+  session.pending = null;
+  const text = agentUi.describeUiStep(step);
+  let error = null;
+  try {
+    await agent.uiAct(session.app, step);
+    session.history.push(text);
+  } catch (e) {
+    error = e.message;
+  }
+  const entry = {
+    id: crypto.randomUUID(),
+    at: new Date().toISOString(),
+    request: session.goal.slice(0, 500),
+    model: session.model ? modelName(session.model) : null,
+    action: { type: 'ui', app: session.app },
+    text: `${session.app} : ${text}`,
+    ok: !error,
+    error,
+  };
+  await writeJson(
+    'agent-journal.json',
+    [entry, ...(await readAgentJournal())].slice(0, MAX_AGENT_JOURNAL),
+    'Journal des actions trop volumineux.',
+  );
+  if (error) throw new Error(error);
+  return { done: session.history.length };
 });
 const MAX_AGENT_JOURNAL = 200;
 const readAgentJournal = () =>

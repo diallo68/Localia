@@ -94,6 +94,10 @@ function normalizeSettings(raw) {
   }
   settings.online.bibliography = raw.online?.bibliography === true;
   if (raw.lastModel) settings.lastModel = modelName(raw.lastModel);
+  // Pilotage des applications (« Agir », expérimental) : désactivé tant que non activé.
+  if (raw.agentUi === true) settings.agentUi = true;
+  if (typeof raw.agentUiApp === 'string' && raw.agentUiApp.length <= 120)
+    settings.agentUiApp = raw.agentUiApp;
   // Raccourcis macOS ou actions personnalisées que « Agir » peut proposer, cochés par l'utilisateur.
   if (Array.isArray(raw.agentShortcuts))
     settings.agentShortcuts = [

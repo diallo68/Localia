@@ -1950,3 +1950,43 @@ body[data-mode='avance'] .privacy {
   font-size: var(--text-s);
   text-decoration: underline;
 }
+.agent-dialog .agent-ui-toggle {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+  font-weight: 600;
+}
+.agent-dialog .agent-ui-toggle input,
+.agent-shortcuts li label input {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+.agent-ui-access {
+  padding: 8px 10px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-m);
+  background: var(--accent-soft);
+}
+.agent-ui-access p {
+  margin: 0 0 8px;
+}
+.agent-ui .agent-steps {
+  margin: 8px 0;
+}
+.agent-step.sensible {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+.agent-step.sensible .agent-step-state {
+  color: var(--warn);
+  font-weight: 600;
+}
+.agent-step.fin {
+  border-color: var(--ok);
+}
+#agent-ui-status:empty {
+  display: none;
+}

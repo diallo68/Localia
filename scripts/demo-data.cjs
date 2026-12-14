@@ -146,6 +146,64 @@ write('projects.json', [
       'Confirmer le montant de l’aide régionale pour le four',
       'Confirm the amount of the regional grant for the oven',
     ),
+    objective: t(
+      'Présenter le bilan 2025 et le plan de financement du four à la banque.',
+      'Present the 2025 report and the oven financing plan to the bank.',
+    ),
+    dueDate: new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10),
+    steps: [
+      [t('Rassembler les relevés bancaires', 'Gather the bank statements'), 9],
+      [t('Vérifier les chiffres clés du bilan', 'Check the key figures of the report'), 6],
+      [t('Comparer trois devis de four', 'Compare three oven quotes'), 3],
+      [t('Rédiger la synthèse pour la banque', 'Write the summary for the bank')],
+      [t('Préparer le rendez-vous', 'Prepare the meeting')],
+    ].map(([text, days], i) => ({
+      id: 's' + i,
+      text,
+      done: days !== undefined,
+      doneAt: days !== undefined ? iso(days * 24) : undefined,
+    })),
+    deliverables: [
+      {
+        id: 'l1',
+        title: t('Synthèse pour la banque', 'Summary for the bank'),
+        versions: [
+          {
+            id: 'v1',
+            origin: 'answer',
+            createdAt: iso(72),
+            text: t(
+              '## Synthèse\n\nLe chiffre d’affaires 2025 atteint 412 000 €, en hausse de 6 %. Le four actuel doit être remplacé ; un four à sole coûte 38 000 €.\n\nNous demandons un prêt de 30 000 €.',
+              '## Summary\n\n2025 revenue reached €412,000, up 6%. The current oven must be replaced; a deck oven costs €38,000.\n\nWe are asking for a €30,000 loan.',
+            ),
+          },
+          {
+            id: 'v2',
+            origin: 'edit',
+            createdAt: iso(20),
+            text: t(
+              '## Synthèse\n\nLe chiffre d’affaires 2025 atteint 412 000 €, en hausse de 6 % grâce à l’ouverture du dimanche. Le four actuel doit être remplacé ; un four à sole coûte 38 000 €.\n\nNous demandons un prêt de 30 000 € sur 7 ans, le reste étant financé par la trésorerie.',
+              '## Summary\n\n2025 revenue reached €412,000, up 6% thanks to Sunday opening. The current oven must be replaced; a deck oven costs €38,000.\n\nWe are asking for a €30,000 loan over 7 years, the rest paid from cash.',
+            ),
+          },
+        ],
+      },
+    ],
+    decisions: [
+      {
+        id: 'd1',
+        text: t(
+          'Four à sole plutôt que four rotatif : moins cher à l’usage.',
+          'Deck oven rather than rack oven: cheaper to run.',
+        ),
+        createdAt: iso(96),
+      },
+      {
+        id: 'd2',
+        text: t('Demander un prêt sur 7 ans.', 'Ask for a 7-year loan.'),
+        createdAt: iso(48),
+      },
+    ],
     createdAt: iso(400),
     notes: [
       {
@@ -391,3 +449,13 @@ const records = [1, 2].map((rep) => ({
 }));
 write('comparisons.json', records);
 console.log('profil de démonstration prêt :', dir);
+
+// Preuve locale : échanges avec le modèle sur cet ordinateur ces 30 derniers jours (jours
+// comptés depuis la génération du profil, que le tableau de bord lit sur 30 jours glissants).
+const conversations = {};
+for (let d = 0; d < 30; d++) {
+  const day = new Date(Date.now() - d * 86400e3).toISOString().slice(0, 10);
+  const weekend = [0, 6].includes(new Date(day + 'T12:00:00Z').getUTCDay());
+  conversations[day] = Math.round((weekend ? 2 : 9) + rand() * (weekend ? 3 : 14));
+}
+write('reseau.json', { local: conversations, conversations, internet: [] });

@@ -1314,6 +1314,240 @@ const EN = {
   'Étapes du Benchmark': 'Benchmark steps',
   'Lancer une série': 'Run a series',
   'Résultats et notation': 'Results and grading',
+  // Panneau de la conversation à onglets.
+  'Panneau de la conversation': 'Conversation panel',
+  Panneau: 'Panel',
+  Réglages: 'Settings',
+  Sources: 'Sources',
+  'Réglages, sources citées et projet de la conversation':
+    'Settings, cited sources and project of the conversation',
+  'Document joint': 'Attached document',
+  'Aucune source citée pour l’instant.': 'No source cited yet.',
+  'Joignez un document ou choisissez un projet avec des documents : les passages cités dans les réponses s’affichent ici, avec leur vérification.':
+    'Attach a document or choose a project with documents: passages cited in the answers appear here, with their check.',
+  'Aucun projet pour cette conversation.': 'No project for this conversation.',
+  'Un projet garde l’objectif, les étapes, les décisions et les documents : Localia s’en sert pour chaque réponse.':
+    'A project keeps the objective, steps, decisions and documents: Localia uses them for every answer.',
+  'Choisir un projet': 'Choose a project',
+  'Pas encore d’étapes : ajoutez-les depuis la page du projet.':
+    'No steps yet: add them from the project page.',
+  'Dernière décision': 'Latest decision',
+  'Ouvrir le projet': 'Open the project',
+  // Benchmark simplifié.
+  'Quel modèle pour votre travail ?': 'Which model for your work?',
+  'Posez les mêmes questions à plusieurs modèles, sur cet ordinateur, puis notez les réponses à l’étape 2 : Localia vous dit lequel garder.':
+    'Ask several models the same questions, on this computer, then grade the answers in step 2: Localia tells you which one to keep.',
+  'Les questions': 'The questions',
+  'Questions d’essai prêtes (5)': 'Ready-made starter questions (5)',
+  'Écrivez une question, ou prenez les questions d’essai prêtes. Ex. Résume ce texte en cinq points.':
+    'Write a question, or use the ready-made starter questions. E.g. Summarise this text in five points.',
+  'Plusieurs questions, titre, réponse attendue : le format':
+    'Several questions, title, expected answer: the format',
+  'Les modèles': 'The models',
+  'Choisir pour moi (jusqu’à 3, selon la mémoire)': 'Choose for me (up to 3, based on memory)',
+  'Tout décocher': 'Clear all',
+  'Options : répétitions, départ programmé, document PDF':
+    'Options: repetitions, scheduled start, PDF document',
+  'Ajoutez au moins une question.': 'Add at least one question.',
+  'Choisissez au moins un modèle.': 'Choose at least one model.',
+  'Remplacer les questions écrites par les questions d’essai ?':
+    'Replace the questions you wrote with the starter questions?',
+  'Aucun modèle installé ne tient confortablement dans la mémoire.':
+    'No installed model fits comfortably in memory.',
+  'Notez les réponses sans savoir quel modèle les a écrites : Localia en déduit le modèle à garder. Les mesures détaillées et les exports sont plus bas.':
+    'Grade the answers without knowing which model wrote them: Localia deduces the model to keep. Detailed measures and exports are below.',
+  Correcteurs: 'Graders',
+  'Notez les réponses pour savoir quel modèle garder.':
+    'Grade the answers to know which model to keep.',
+  'Commencer la notation': 'Start grading',
+  'Ce modèle n’est plus installé sur cet ordinateur.':
+    'This model is no longer installed on this computer.',
+  'Moins de 10 réponses notées : verdict indicatif.':
+    'Fewer than 10 graded answers: indicative verdict.',
+  // Preuve locale : journal des connexions, garanties.
+  'Preuve locale · 30 derniers jours': 'Local proof · last 30 days',
+  'échanges avec le modèle, sur cet ordinateur': 'exchanges with the model, on this computer',
+  'connexions à Internet': 'Internet connections',
+  'de données dans le dossier de Localia': 'of data in the Localia folder',
+  'Connexions à Internet': 'Internet connections',
+  'Ce qui est garanti': 'What is guaranteed',
+  'Ouvrir le dossier des données': 'Open the data folder',
+  'Effacer le journal': 'Clear the log',
+  'Rien n’a quitté cet ordinateur.': 'Nothing has left this computer.',
+  'Aucune connexion à Internet en 30 jours : conversations, documents et projets sont restés ici.':
+    'No Internet connection in 30 days: conversations, documents and projects stayed here.',
+  'Vos conversations et vos documents sont restés sur cet ordinateur : ces connexions n’ont transmis aucun de vos textes.':
+    'Your conversations and documents stayed on this computer: these connections sent none of your text.',
+  'Aucune : rien n’a quitté cet ordinateur.': 'None: nothing has left this computer.',
+  Date: 'Date',
+  Destination: 'Destination',
+  Raison: 'Reason',
+  Envoyé: 'Sent',
+  Rien: 'Nothing',
+  Autre: 'Other',
+  'Recherche bibliographique en ligne': 'Online bibliography search',
+  'Le texte de la recherche': 'The search text',
+  'Vérification des mises à jour': 'Update check',
+  'Rien (liste publique des versions lue)': 'Nothing (public release list read)',
+  'Téléchargement d’un modèle': 'Model download',
+  'Lecture d’une page web demandée': 'Requested web page read',
+  'L’adresse de la page': 'The page address',
+  'Demande de la fenêtre bloquée': 'Window request blocked',
+  'Rien (bloquée)': 'Nothing (blocked)',
+  'Le nom du modèle': 'The model name',
+  'Conversations traitées ici': 'Conversations processed here',
+  'Les questions, documents et réponses ne vont qu’au modèle installé sur cet ordinateur.':
+    'Questions, documents and answers only go to the model installed on this computer.',
+  'Fenêtre sans accès à Internet': 'Window without Internet access',
+  'L’interface ne peut contacter aucun serveur : toute tentative est bloquée et apparaît ci-dessus.':
+    'The interface cannot contact any server: any attempt is blocked and shown above.',
+  'Chiffrement des données': 'Data encryption',
+  'Activé : fichiers illisibles sans la clé de cet ordinateur.':
+    'On: files unreadable without this computer’s key.',
+  'Désactivé : activez-le plus bas.': 'Off: turn it on below.',
+  'Activée : le texte de vos recherches part vers Crossref et OpenAlex.':
+    'On: the text of your searches goes to Crossref and OpenAlex.',
+  'Désactivée.': 'Off.',
+  'Désactivé.': 'Off.',
+  'Mises à jour': 'Updates',
+  'Vérifiées au démarrage : seule la liste publique des versions est lue.':
+    'Checked at startup: only the public release list is read.',
+  'Vérification désactivée.': 'Check turned off.',
+  'Échanges sur cet ordinateur': 'Exchanges on this computer',
+  'Échanges avec le modèle local et connexions à Internet, 14 derniers jours':
+    'Exchanges with the local model and Internet connections, last 14 days',
+  'Effacer le journal des connexions ? Les données de Localia ne sont pas touchées.':
+    'Clear the connection log? Localia’s data is not affected.',
+  // Recherche dans les documents : par le sens ou par les mots.
+  'Chercher dans les documents': 'Search the documents',
+  'Chercher dans les documents du projet': 'Search the project documents',
+  'Chercher dans les documents : une idée, une question, un chiffre…':
+    'Search the documents: an idea, a question, a figure…',
+  Chercher: 'Search',
+  'Installer la recherche par le sens (environ 620 Mo, sur cet ordinateur)':
+    'Install search by meaning (about 620 MB, on this computer)',
+  'Recherche par les mots seulement.': 'Search by words only.',
+  'Recherche…': 'Searching…',
+  'Aucun passage trouvé.': 'No passage found.',
+  'Par le sens': 'By meaning',
+  'Par les mots': 'By words',
+  'Recherche par le sens installée : les documents seront indexés à la première recherche.':
+    'Search by meaning installed: documents will be indexed at the first search.',
+  // Livrables : versions, comparaison, export.
+  Livrables: 'Deliverables',
+  Modifier: 'Edit',
+  'Comparer avec': 'Compare with',
+  '＋ Nouveau livrable': '＋ New deliverable',
+  'Titre du livrable': 'Deliverable title',
+  'Version affichée': 'Version shown',
+  'Texte du livrable': 'Deliverable text',
+  'Enregistrer comme nouvelle version': 'Save as a new version',
+  'Améliorer avec l’IA': 'Improve with AI',
+  'Revenir à cette version': 'Restore this version',
+  'Supprimer le livrable': 'Delete the deliverable',
+  'Enregistrer comme livrable': 'Save as a deliverable',
+  'Nouveau livrable': 'New deliverable',
+  'Rapport, courrier, synthèse… Enregistrez une réponse comme livrable : chaque modification devient une version que vous pouvez comparer.':
+    'Report, letter, summary… Save an answer as a deliverable: every change becomes a version you can compare.',
+  'Les deux versions sont identiques.': 'The two versions are identical.',
+  // Projets par objectif : objectif, échéance, étapes, décisions, chronologie.
+  Objectif: 'Goal',
+  'Objectif du projet': 'Project goal',
+  'Ce que ce projet doit produire, et pour qui (ex. : dossier de prêt à remettre à la banque)':
+    'What this project must deliver, and for whom (e.g. a loan file for the bank)',
+  Échéance: 'Due date',
+  Étapes: 'Steps',
+  'Nouvelle étape': 'New step',
+  'Ajouter une étape…': 'Add a step…',
+  Ajouter: 'Add',
+  'Demander à l’IA de proposer les étapes': 'Ask the AI to suggest the steps',
+  Décisions: 'Decisions',
+  'Nouvelle décision': 'New decision',
+  'Ce qui a été décidé, et pourquoi…': 'What was decided, and why…',
+  'Noter la décision': 'Record the decision',
+  Chronologie: 'Timeline',
+  'Découpez l’objectif en étapes à cocher.': 'Break the goal down into steps to tick off.',
+  'Gardez ici les choix faits : le modèle les respectera.':
+    'Keep the choices made here: the model will follow them.',
+  'Retirer la décision': 'Remove the decision',
+  'Retirer cette décision ?': 'Remove this decision?',
+  'Projet créé': 'Project created',
+  'Échéance aujourd’hui': 'Due today',
+  'Ajouter aux étapes du projet': 'Add to the project steps',
+  'Cette conversation n’est reliée à aucun projet.':
+    'This conversation is not linked to a project.',
+  'Aucune liste dans cette réponse : rien à ajouter.': 'No list in this answer: nothing to add.',
+  Source: 'Source',
+  // Refonte direction A : colonne, accueil, historique, actions des réponses, palette ⌘K.
+  'Style de réponse': 'Answer style',
+  Précis: 'Precise',
+  'Faits, calculs, extraction': 'Facts, calculations, extraction',
+  Équilibré: 'Balanced',
+  'Usage courant': 'Everyday use',
+  Créatif: 'Creative',
+  'Rédaction, idées': 'Writing, ideas',
+  'Paramètres avancés': 'Advanced parameters',
+  'Style choisi : cliquez sur Enregistrer pour l’appliquer.':
+    'Style chosen: click Save to apply it.',
+  'Joindre un document': 'Attach a document',
+  Guide: 'Guide',
+  Confidentialité: 'Privacy',
+  Copié: 'Copied',
+  Lancer: 'Start',
+  '100 % local': '100% local',
+  'Tout est calculé sur cet ordinateur': 'Everything is computed on this computer',
+  'Rechercher une conversation, un projet ou une action (⌘K)':
+    'Search a conversation, a project or an action (⌘K)',
+  'Rechercher ou agir…': 'Search or act…',
+  TRAVAILLER: 'WORK',
+  'SOURCES ET SAVOIR-FAIRE': 'SOURCES AND KNOW-HOW',
+  MODÈLES: 'MODELS',
+  'Votre ordinateur': 'Your computer',
+  'Décrivez votre besoin, joignez un document ou collez l’adresse d’une page web…':
+    'Describe what you need, attach a document or paste a web page address…',
+  'Tâches de votre métier': 'Tasks for your profession',
+  'Tâches du métier': 'Tasks for',
+  'Reprendre là où vous en étiez': 'Pick up where you left off',
+  '＋ Nouveau projet': '＋ New project',
+  'Rien ne quitte cet ordinateur': 'Nothing leaves this computer',
+  'Projet de la demande': 'Project for this request',
+  Épinglées: 'Pinned',
+  'Aujourd’hui': 'Today',
+  Hier: 'Yesterday',
+  '7 derniers jours': 'Previous 7 days',
+  '30 derniers jours': 'Previous 30 days',
+  'Plus anciennes': 'Older',
+  Désépingler: 'Unpin',
+  'Épingler en haut de la liste': 'Pin to the top of the list',
+  'Copier le code': 'Copy code',
+  'Régénérer la réponse': 'Regenerate the answer',
+  Exporter: 'Export',
+  'jetons/s': 'tokens/s',
+  'Copier la question': 'Copy the question',
+  'Modifier la question': 'Edit the question',
+  'Aller à la fin de la conversation': 'Go to the end of the conversation',
+  'Aller à': 'Go to',
+  'dans le texte': 'in the text',
+  'Aucun résultat.': 'No results.',
+  'Lire la page': 'Read the page',
+  'Rechercher dans tout le contenu': 'Search all content',
+  'Rechercher partout': 'Search everywhere',
+  'dans les conversations, notes et documents': 'in conversations, notes and documents',
+  'Rechercher dans les conversations, notes et documents':
+    'Search conversations, notes and documents',
+  '↑ ↓ pour choisir': '↑ ↓ to choose',
+  'Entrée pour ouvrir': 'Enter to open',
+  'Échap pour fermer': 'Esc to close',
+  'Rechercher ou lancer une action': 'Search or run an action',
+  'Rechercher une conversation, un projet ou une action':
+    'Search a conversation, a project or an action',
+  'Rechercher une conversation, un projet ou une action…':
+    'Search a conversation, a project or an action…',
+  Résultats: 'Results',
+  'Joindre un document à une nouvelle conversation': 'Attach a document to a new conversation',
+  'Interface en français': 'Interface in French',
+  'Interface en anglais': 'Interface in English',
+  'Contraste élevé (activer ou désactiver)': 'High contrast (turn on or off)',
 };
 // Libellés des tâches et des métiers ajoutés au dictionnaire.
 if (typeof TASKS !== 'undefined')
@@ -1469,7 +1703,7 @@ const EN_PATTERNS = [
         (m, a, b) => `${tr(a)} — ${tr(b)}`,
       ),
   ],
-  [/^([\d,]+) Go$/, (t) => `${t.replace(',', '.').replace(' Go', ' GB')}`],
+  [/^([\d.,]+) Go$/, (t) => `${t.replace(',', '.').replace(' Go', ' GB')}`],
   [/^(\d+) cœurs physiques, (\d+) logiques · (.*)$/, '$1 physical cores, $2 logical · $3'],
   [/^(\d+) Go au total$/, '$1 GB in total'],
   [
@@ -1637,7 +1871,117 @@ const EN_PATTERNS = [
   [/^(.*) · ([\d.]+) Go$/, '$1 · $2 GB'],
   [/^(\d+) réponses notées · Benchmark$/, '$1 graded answers · Benchmark'],
   [/^Supprimer la conversation « (.*) »$/, 'Delete the conversation “$1”'],
+  [/^Épingler « (.*) »$/, 'Pin “$1”'],
+  [/^Désépingler « (.*) »$/, 'Unpin “$1”'],
+  [/^Échéance dépassée \((.*)\)$/, 'Overdue ($1)'],
+  [/^Échéance dans (\d+) jour\(s\)$/, 'Due in $1 day(s)'],
+  [/^Échéance : (.*)$/, 'Due: $1'],
+  [/^(\d+) sur (\d+) · (\d+) %$/, '$1 of $2 · $3%'],
+  [/^Retirer l’étape « (.*) »$/, 'Remove the step “$1”'],
+  [/^Document ajouté : (.*)$/, 'Document added: $1'],
+  [/^Décision : (.*)$/, 'Decision: $1'],
+  [/^Étape terminée : (.*)$/, 'Step done: $1'],
+  [/^Conversation : (.*)$/, 'Conversation: $1'],
+  [/^Note : (.*)$/, 'Note: $1'],
+  [/^(\d+) modèle\(s\) choisi\(s\)$/, '$1 model(s) chosen'],
+  [
+    /^(\d+) source\(s\) citée\(s\) · (\d+) confirmée\(s\), (\d+) à vérifier$/,
+    '$1 cited source(s) · $2 confirmed, $3 to check',
+  ],
+  [/^Étapes : (\d+)\/(\d+)$/, 'Steps: $1/$2'],
+  [
+    /^(\d+) question\(s\) × (\d+) modèle\(s\) × (\d+) répétition\(s\) = (\d+) réponse\(s\) à noter ensuite\.$/,
+    '$1 question(s) × $2 model(s) × $3 repetition(s) = $4 answer(s) to grade afterwards.',
+  ],
+  [
+    /^(\d+) réponse\(s\) attendent une note\. Environ 10 secondes par réponse, sans voir le nom du modèle\.$/,
+    '$1 answer(s) awaiting a grade. About 10 seconds per answer, without seeing the model name.',
+  ],
+  [/^Le meilleur pour vos questions : (.*)$/, 'The best for your questions: $1'],
+  [/^(.*) de réponses correctes$/, '$1 correct answers'],
+  [/^(.*) d’inventions$/, '$1 made-up facts'],
+  [/^(.*) par réponse$/, '$1 per answer'],
+  [/^(.*) est maintenant le modèle des conversations\.$/, '$1 is now the conversation model.'],
+  [
+    /^Devant (.*?) \((.*) de réponses correctes\)\.(?: Plus rapide et presque aussi juste : (.*) \((.*) par réponse\)\.)?(?: Moins de 10 réponses notées : verdict indicatif\.)?$/,
+    (t) =>
+      t
+        .replace(
+          /^Devant (.*?) \((.*?) de réponses correctes\)\./,
+          'Ahead of $1 ($2 correct answers).',
+        )
+        .replace(
+          /Plus rapide et presque aussi juste : (.*) \((.*) par réponse\)\./,
+          'Faster and almost as accurate: $1 ($2 per answer).',
+        )
+        .replace(
+          'Moins de 10 réponses notées : verdict indicatif.',
+          'Fewer than 10 graded answers: indicative verdict.',
+        ),
+  ],
+  [
+    /^(\d+) connexion\(s\) à Internet, détaillées ci-dessous\.$/,
+    '$1 Internet connection(s), detailed below.',
+  ],
+  [
+    /^Vos conversations et vos documents sont restés sur cet ordinateur\. (\d+) connexion\(s\) ont transmis un texte que vous avez saisi : une recherche ou une adresse\.$/,
+    'Your conversations and documents stayed on this computer. $1 connection(s) sent text you typed: a search or an address.',
+  ],
+  [
+    /^Activé sur le réseau local \((\d+) appareil\(s\) connu\(s\)\)\.$/,
+    'On, on the local network ($1 known device(s)).',
+  ],
+  [/^Et (\d+) autre\(s\), plus ancienne\(s\)\.$/, 'And $1 more, older.'],
+  [/^(.*) \(par Ollama\)$/, '$1 (through Ollama)'],
+  [/^Téléchargement d’un modèle : (.*)$/, 'Model download: $1'],
+  [
+    /^Recherche par le sens active \((.*)\) : les passages proches par l’idée sont trouvés même sans les mêmes mots\.$/,
+    'Search by meaning on ($1): passages close in meaning are found even without the same words.',
+  ],
+  [
+    /^Indexation par le sens : (.*) \((\d+)\/(\d+) passages\)…$/,
+    'Indexing by meaning: $1 ($2/$3 passages)…',
+  ],
+  [
+    /^Recherche par le sens indisponible \((.*)\) : recherche par les mots\.$/,
+    'Search by meaning unavailable ($1): searching by words.',
+  ],
+  [
+    /^Version (\d+) · (.*?)( · IA)?$/,
+    (t) => t.replace(/^Version/, 'Version').replace(/ · IA$/, ' · AI'),
+  ],
+  [/^(\d+) version\(s\) · (.*)$/, '$1 version(s) · $2'],
+  [/^Nouvelle version de « (.*) »$/, 'New version of “$1”'],
+  [
+    /^Par rapport à la version (\d+) : (\d+) mot\(s\) ajouté\(s\), (\d+) retiré\(s\)\.$/,
+    'Compared with version $1: $2 word(s) added, $3 removed.',
+  ],
+  [
+    /^« (.*) » : version (\d+) enregistrée dans le projet « (.*) »\.$/,
+    '“$1”: version $2 saved in the project “$3”.',
+  ],
+  [/^« (.*) » : version (\d+) enregistrée\.$/, '“$1”: version $2 saved.'],
+  [
+    /^« (.*) » : la version (\d+) redevient la version en cours \(version (\d+)\)\.$/,
+    '“$1”: version $2 is the current version again (version $3).',
+  ],
+  [/^Livrable : (.*) \(version (\d+)\)$/, 'Deliverable: $1 (version $2)'],
+  [/^Livrable (\d+)$/, 'Deliverable $1'],
+  [
+    /^Supprimer le livrable « (.*) » et ses (\d+) version\(s\) \?$/,
+    'Delete the deliverable “$1” and its $2 version(s)?',
+  ],
+  [/^(\d+) étape\(s\) ajoutée\(s\) au projet « (.*) »\.$/, '$1 step(s) added to the project “$2”.'],
+  [
+    /^Objectif, étapes et décisions du projet « (.*) » transmis\.$/,
+    'Goal, steps and decisions of the project “$1” sent.',
+  ],
+  [/^Source (\d+) : (.*), (.*)$/, 'Source $1: $2, $3'],
   [/^(.*) · (\d+) note\(s\)$/, '$1 · $2 note(s)'],
+  [
+    /^(?:(\d+\/\d+) étape\(s\) · )?(\d+) document\(s\) · (\d+) note\(s\) · (\d+) conversation\(s\)(.*)$/,
+    (t) => t.replace(/^(\d+\/\d+) étape\(s\)/, '$1 step(s)'),
+  ],
   [
     /^(\d+) page\(s\) · Texte lu localement\./,
     (t) =>
@@ -1783,6 +2127,10 @@ const EN_PATTERNS = [
         .replace(/^Documents du projet « (.*) » transmis/, 'Documents of project “$1” sent')
         .replace(/ Anonymisation : .*$/, (m) => ` ${tr(m.trim())}`)
         .replace(/ : /, ': ')
+        .replace(
+          ' (passages les plus proches de la question, par le sens et par les mots)',
+          ' (passages closest to the question, by meaning and by words)',
+        )
         .replace(
           ' (passages les plus proches de la question)',
           ' (passages closest to the question)',

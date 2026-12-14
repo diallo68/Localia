@@ -178,6 +178,18 @@ test('sources de projet : chiffres retrouvés, absents, endroit ou document inex
   assert.match(report.citations[0].excerpt, /38 000 EUR/);
   // Seule la ligne chiffrée sans source est signalée (pas l'introduction).
   assert.deepEqual(report.uncited, ['Subvention attendue : 11 400 €.']);
+  // Texte exact de chaque citation, sans crochets ni parenthèses : remplacé par un numéro [n].
+  assert.deepEqual(
+    report.citations.map((c) => c.raw),
+    [
+      'Devis_four.png',
+      'Plan_2026.pptx — diapositive 2',
+      'Bilan_2025.docx — section 1',
+      'Bilan_2025.docx — section 1',
+      'Plan_2026.pptx — slide 7',
+      'Comptes_2025.pdf — page 3',
+    ],
+  );
 });
 
 test('sources de projet : rien sans citation, et verifyAnswer les ajoute au rapport', () => {

@@ -144,11 +144,13 @@ function renderBenchmark() {
   const box = $('bench-results');
   box.replaceChildren();
   if (!records.length) {
+    $('bench-verdict').replaceChildren();
     box.append(element('p', 'muted', 'Cochez au moins une série.'));
     return;
   }
   const metrics = modelMetrics(records, grader);
   const repetitions = Math.max(...metrics.map((m) => m.repetitions));
+  renderVerdict(metrics);
   renderRanking(box, metrics);
   box.append(element('h3', '', 'Résultats par modèle'));
   box.append(
@@ -582,6 +584,76 @@ const ratingText = (v) => (v == null ? '—' : number(v, 2) + ' / 5');
 const meanOf = (v) => (v && typeof v === 'object' ? v.mean : v);
 
 // Classement général : note moyenne, puis réponses correctes, puis moins d'inventions.
+// Verdict en tête : le modèle à garder, en clair, avec ses chiffres clés et un bouton pour
+// l'utiliser ; sans notes, combien de réponses il reste à noter.
+function renderVerdict(metrics) {
+  const box = $('bench-verdict');
+  box.replaceChildren();
+  const value = (v) => (v && typeof v === 'object' ? v.mean : v);
+  const ranked = rankModels([...metrics]);
+  const answers = metrics.reduce((n, m) => n + m.answered, 0);
+  const graded = metrics.reduce((n, m) => n + m.graded, 0);
+  if (!ranked.length) {
+    box.append(
+      element('span', 'bench-verdict-eyebrow', 'Verdict'),
+      element('h3', '', 'Notez les réponses pour savoir quel modèle garder.'),
+      element(
+        'p',
+        'muted',
+        `${answers} réponse(s) attendent une note. Environ 10 secondes par réponse, sans voir le nom du modèle.`,
+      ),
+    );
+    const grade = element('button', 'primary', 'Commencer la notation');
+    grade.type = 'button';
+    grade.onclick = () => $('bench-grade').click();
+    box.append(grade);
+    return;
+  }
+  const best = ranked[0];
+  const chip = (text) => element('span', 'bench-chip', text);
+  box.append(
+    element('span', 'bench-verdict-eyebrow', 'Verdict'),
+    element('h3', '', `Le meilleur pour vos questions : ${shortModel(best.model)}`),
+  );
+  const chips = element('div', 'bench-chips');
+  chips.append(
+    chip(`${pct(value(best.correct))} de réponses correctes`),
+    chip(`${pct(value(best.invention))} d’inventions`),
+    chip(`${secs(value(best.answerSeconds))} par réponse`),
+  );
+  box.append(chips);
+  // Plus rapide et presque aussi juste (5 points de moins au plus, deux fois plus rapide).
+  const quick = ranked.find(
+    (m) =>
+      m !== best &&
+      value(m.correct) >= value(best.correct) - 0.05 &&
+      value(m.invention) <= value(best.invention) + 0.05 &&
+      value(m.answerSeconds) * 2 <= value(best.answerSeconds),
+  );
+  const notes = [];
+  if (ranked[1])
+    notes.push(
+      `Devant ${shortModel(ranked[1].model)} (${pct(value(ranked[1].correct))} de réponses correctes).`,
+    );
+  if (quick)
+    notes.push(
+      `Plus rapide et presque aussi juste : ${shortModel(quick.model)} (${secs(value(quick.answerSeconds))} par réponse).`,
+    );
+  if (graded < 10) notes.push('Moins de 10 réponses notées : verdict indicatif.');
+  if (notes.length) box.append(element('p', 'muted', notes.join(' ')));
+  const installed = models.some((m) => m.name === best.model);
+  const use = element('button', 'primary', 'Utiliser ce modèle');
+  use.type = 'button';
+  use.disabled = !installed;
+  if (!installed) use.title = tr('Ce modèle n’est plus installé sur cet ordinateur.');
+  use.onclick = guard(async () => {
+    $('model').value = best.model;
+    $('model').dispatchEvent(new Event('change'));
+    notice(`${shortModel(best.model)} est maintenant le modèle des conversations.`);
+  });
+  box.append(use);
+}
+
 function renderRanking(box, metrics) {
   box.append(element('h3', '', 'Classement des modèles'));
   const ranked = rankModels([...metrics]);

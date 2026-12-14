@@ -107,12 +107,84 @@ function homeItem(box, icon, title, detail, onclick, level = '') {
 }
 let watchNew = 0; // nouveaux articles de la veille, relus au démarrage et après chaque recherche
 
+// Date du jour et métier, au-dessus de la salutation.
+function homeDate() {
+  const locale = settings.lang === 'en' ? 'en-GB' : 'fr-FR';
+  const day = new Date().toLocaleDateString(locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+  return `${day} · ${tr(currentMetier().label)}`;
+}
+
+// Contexte de la demande de l'accueil : projet choisi et modèle qui répondra.
+function renderHomeContext() {
+  const box = $('home-context');
+  const keep = $('home-project-choice')?.value || $('project').value || '';
+  box.replaceChildren();
+  const label = element('label', 'home-chip');
+  label.append(iconNode('folder'));
+  const select = element('select');
+  select.id = 'home-project-choice';
+  select.setAttribute('aria-label', tr('Projet de la demande'));
+  select.append(new Option(tr('Sans projet'), ''));
+  for (const project of projects) select.append(new Option(project.name, project.id));
+  select.value = projects.some((p) => p.id === keep) ? keep : '';
+  label.append(select);
+  box.append(label);
+  const model = $('model').value;
+  if (model) {
+    const chip = element('button', 'home-chip');
+    chip.type = 'button';
+    chip.title = tr('Changer de modèle');
+    chip.append(
+      iconNode('cube'),
+      element('span', 'home-chip-model', model.replace(/^integre\//, '')),
+    );
+    chip.onclick = () =>
+      typeof openModelPicker === 'function' ? openModelPicker() : $('models-tab').click();
+    box.append(chip);
+  }
+}
+
+// Tâches du métier : chacune ouvre une conversation avec la tâche et un exemple prêts.
+function renderHomeTasks() {
+  const box = $('home-tasks');
+  box.replaceChildren();
+  const metier = currentMetier();
+  const list = metier.suggestions
+    .filter((s) => !settings.profil || !s.group || s.group === settings.profil)
+    .slice(0, 6);
+  for (const s of list) {
+    const button = element('button', 'home-task');
+    button.type = 'button';
+    button.append(element('strong', '', tr(s.title)), element('span', 'muted', tr(s.sub || '')));
+    button.onclick = () => {
+      $('new').click();
+      const task = taskById(s.task);
+      if (!metier.simple && [...$('task').options].some((o) => o.value === s.task)) {
+        $('task').value = s.task;
+        $('task').dispatchEvent(new Event('change'));
+      }
+      $('prompt').value = tr(s.prompt) || taskText(task, 2);
+      $('prompt').focus();
+    };
+    box.append(button);
+  }
+  $('home-tasks-title').textContent = `${tr('Tâches du métier')} ${tr(metier.label)}`;
+  box.closest('.home-block').hidden = !list.length;
+}
+
 function renderHome() {
   greeting($('home-greeting'));
+  $('home-date').textContent = homeDate();
   const ready = $('engine-state').classList.contains('ready');
   const pill = $('home-engine');
   pill.className = 'home-pill' + (ready ? ' ready' : '');
-  pill.textContent = ready ? 'Moteur local connecté' : $('engine-state').textContent;
+  pill.textContent = ready ? 'Rien ne quitte cet ordinateur' : $('engine-state').textContent;
+  renderHomeContext();
+  renderHomeTasks();
 
   // Reprendre : dernière conversation, dernier document analysé, puis projets actifs.
   const resume = $('home-continue');
@@ -313,15 +385,30 @@ function openHome() {
   refreshWatchCount();
 }
 $('home-tab').onclick = openHome;
-$('home-ask').onclick = () => {
+// Demande écrite sur l'accueil : nouvelle conversation, dans le projet choisi, envoyée tout de suite.
+$('home-composer').onsubmit = guard(async (event) => {
+  event.preventDefault();
+  const text = $('home-prompt').value.trim();
+  if (!text) return $('home-prompt').focus();
+  const projectId = $('home-project-choice')?.value || '';
   $('new').click();
-  view('chat');
-  $('prompt').focus();
+  $('project').value = projectId;
+  $('project').dispatchEvent(new Event('change'));
+  $('prompt').value = text;
+  $('home-prompt').value = '';
+  $('composer').requestSubmit();
+});
+$('home-prompt').onkeydown = (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $('home-composer').requestSubmit();
+  }
 };
 $('home-document').onclick = () => {
-  view('chat');
+  $('new').click();
   $('attach').click();
 };
+$('home-metier').onclick = () => $('metier-switch').click();
 $('home-project').onclick = () => {
   $('projects-tab').click();
   $('project-name').focus();

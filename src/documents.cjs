@@ -257,6 +257,7 @@ function documentContext(doc, question, budget = 10000, { summary = false } = {}
 async function deleteDocument(directory, id) {
   checkId(id);
   await fs.rm(path.join(directory, id + '.json'), { force: true });
+  await fs.rm(path.join(directory, 'sens', id + '.json'), { force: true }); // index par le sens
 }
 // Supprime les textes extraits qu'aucune conversation ne référence plus.
 async function pruneDocuments(directory, keepIds) {
@@ -275,6 +276,12 @@ async function pruneDocuments(directory, keepIds) {
     if (!file.endsWith('.json') || !DOCUMENT_ID.test(id) || keep.has(id)) continue;
     await fs.rm(path.join(directory, file), { force: true });
     removed++;
+  }
+  // Index par le sens des documents retirés.
+  for (const file of await fs.readdir(path.join(directory, 'sens')).catch(() => [])) {
+    const id = file.slice(0, -'.json'.length);
+    if (file.endsWith('.json') && DOCUMENT_ID.test(id) && !keep.has(id))
+      await fs.rm(path.join(directory, 'sens', file), { force: true });
   }
   return removed;
 }

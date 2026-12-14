@@ -163,8 +163,36 @@ const readJson = async (profile, name) => {
             models: [
               { name: 'petit:1b', size: 1e9 },
               { name: 'grand:8b', size: 5e9 },
+              // Modèle de recherche par le sens, une fois « installé » (absent de la liste du chat).
+              ...(global.embedInstalled ? [{ name: 'embeddinggemma:latest', size: 6e8 }] : []),
             ],
           });
+        // Embeddings simulés : un axe par thème, pour trouver un passage sans mot commun.
+        if (endpoint === '/api/embed') {
+          global.embedCalls = (global.embedCalls || 0) + body.input.length;
+          const themes = [
+            ['mildiou', 'maladie', 'champignon', 'parcelle'],
+            ['pluie', 'précipitation', 'mm', 'météo'],
+          ];
+          return Response.json({
+            embeddings: body.input.map((text) => {
+              const low = text.toLowerCase();
+              return themes.map((words) => words.filter((w) => low.includes(w)).length + 0.01);
+            }),
+          });
+        }
+        if (endpoint === '/api/pull' && body?.model === 'embeddinggemma') {
+          global.embedInstalled = true;
+          return new Response(
+            [
+              { status: 'pulling manifest' },
+              { status: 'downloading', total: 100, completed: 100 },
+              { status: 'success' },
+            ]
+              .map((l) => JSON.stringify(l))
+              .join('\n') + '\n',
+          );
+        }
         if (endpoint === '/api/show')
           return Response.json({
             // grand:8b lit les photos ; petit:1b non.
@@ -421,6 +449,55 @@ const readJson = async (profile, name) => {
     });
     const projectDocIds = (await readJson(profile, 'projects.json'))[0].documents.map((d) => d.id);
     assert.equal(projectDocIds.length, 2);
+    // Recherche dans les documents : par les mots, puis par le sens une fois le modèle installé.
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#semantic-state').textContent ===
+        'Recherche par les mots seulement.',
+    );
+    await page.locator('#doc-search-input').fill('mildiou');
+    await page.locator('#doc-search-input').press('Enter');
+    await page.locator('.doc-hit').first().waitFor();
+    assert.match(
+      await page.locator('.doc-hit').first().textContent(),
+      /présentation\.pptx — diapositive 1Par les mots/,
+    );
+    await page.locator('#doc-search-input').fill('champignon des cultures');
+    await page.locator('#doc-search-input').press('Enter');
+    await page.waitForFunction(
+      () => document.querySelector('#doc-search-results').textContent === 'Aucun passage trouvé.',
+    );
+    await page.locator('#semantic-install').click();
+    await page.waitForFunction(() =>
+      document
+        .querySelector('#semantic-state')
+        .textContent.startsWith('Recherche par le sens active (embeddinggemma:latest)'),
+    );
+    assert.equal(await page.locator('#semantic-install').isVisible(), false);
+    await page.locator('#doc-search-input').press('Enter');
+    await page.locator('.doc-hit-mode.sens').first().waitFor();
+    // Sans mot commun avec la recherche : les passages du thème (mildiou, parcelles) remontent.
+    assert.match(await page.locator('#doc-search-results').textContent(), /Mildiou observé/);
+    assert.match(await page.locator('.doc-hit').first().textContent(), /Parcelle|Mildiou/);
+    // « Lire la page » ouvre le lecteur du document à la page du passage.
+    await page.locator('.doc-hit button.link').first().click();
+    await page.waitForFunction(() => !document.querySelector('#project-reader').hidden);
+    assert.match(await page.locator('#reader-title').textContent(), /Parcelle|Mildiou|—/);
+    const indexed = await fs.readdir(path.join(profile, 'documents', 'sens'));
+    assert.equal(indexed.length, 2, 'un index par document');
+    // Deuxième recherche : les index sont relus, seule la question est envoyée au modèle.
+    const embedBefore = await app.evaluate(() => global.embedCalls);
+    await page.locator('#doc-search-input').press('Enter');
+    await page.waitForFunction(() => document.querySelector('.doc-hit'));
+    await page.waitForTimeout(300);
+    assert.equal(await app.evaluate(() => global.embedCalls), embedBefore + 1);
+    // Le modèle de recherche n'apparaît pas parmi les modèles de conversation.
+    await page.locator('#refresh').dispatchEvent('click');
+    await page.waitForTimeout(500);
+    assert.equal(
+      await page.locator('#model option').evaluateAll((o) => o.some((x) => /embed/.test(x.value))),
+      false,
+    );
     await page.locator('#chat-tab').click();
     // Réponse qui cite les documents du projet : chaque source vérifiée dans le panneau.
     await app.evaluate(() => {
@@ -467,6 +544,163 @@ const readJson = async (profile, name) => {
     );
     await sources.locator('button.link').first().click();
     assert.match(await sources.locator('.source-passage').first().textContent(), /481/);
+    // Citations numérotées dans le texte : couleur selon la vérification, lien vers la source.
+    const cited = page.locator('.message.assistant').last().locator('.markdown').first();
+    assert.deepEqual(
+      await cited
+        .locator('.citation')
+        .evaluateAll((list) => list.map((c) => `${c.dataset.n} ${c.className}`)),
+      ['1 citation ok', '2 citation ok', '3 citation warn'],
+    );
+    assert.doesNotMatch(await cited.textContent(), /présentation\.pptx/);
+    await cited.locator('.citation').nth(2).click();
+    await sources.locator('li[data-n="3"].flash').waitFor();
+    // Panneau à onglets : toutes les sources citées de la conversation, cliquables.
+    await page.evaluate(() => setChatPanel(true));
+    await page.locator('#chat-tab-sources').click();
+    assert.equal(await page.locator('#chat-sources-count').textContent(), '3');
+    assert.equal(await page.locator('#chat-pane-sources .chat-source').count(), 3);
+    assert.match(
+      await page.locator('#chat-pane-sources').textContent(),
+      /3 source\(s\) citée\(s\) · 2 confirmée\(s\), 1 à vérifier/,
+    );
+    await sources.evaluate((box) =>
+      box.querySelectorAll('li.flash').forEach((li) => li.classList.remove('flash')),
+    );
+    await page.locator('#chat-pane-sources .chat-source button').nth(1).click();
+    await sources.locator('li[data-n="2"].flash').waitFor();
+    await page.locator('#chat-tab-project').click();
+    assert.match(await page.locator('#chat-pane-project').textContent(), /Thèse|Aucun projet/);
+    await page.locator('#chat-tab-settings').click();
+    // Projet par objectif : objectif et échéance, étapes cochées, décisions, chronologie.
+    await page.locator('#projects-tab').click();
+    await page.locator('#project-objective').fill('Soutenir la thèse en juin');
+    await page.locator('#project-due').fill('2099-06-30');
+    await page.locator('#project-due').dispatchEvent('change');
+    for (const step of ['Rédiger le chapitre 3', 'Relire la bibliographie']) {
+      await page.locator('#step-text').fill(step);
+      await page.locator('#step-text').press('Enter');
+    }
+    await page.waitForFunction(() => document.querySelectorAll('.plan-step').length === 2);
+    await page.locator('.plan-step input').first().check();
+    await page.waitForFunction(
+      () => document.querySelector('#project-progress-label').textContent === '1 sur 2 · 50 %',
+    );
+    await page.locator('#decision-text').fill('Garder ResNet-50 pour la détection');
+    await page.locator('#decision-text').press('Enter');
+    await page.waitForFunction(() =>
+      document
+        .querySelector('#project-timeline')
+        .textContent.includes('Décision : Garder ResNet-50'),
+    );
+    assert.match(await page.locator('#project-timeline').textContent(), /Étape terminée : Rédiger/);
+    assert.match(await page.locator('#project-due-label').textContent(), /^Échéance : /);
+    await settleWrites();
+    let plan = (await readJson(profile, 'projects.json'))[0];
+    assert.equal(plan.objective, 'Soutenir la thèse en juin');
+    assert.equal(plan.dueDate, '2099-06-30');
+    assert.deepEqual(
+      plan.steps.map((st) => st.done),
+      [true, false],
+    );
+    assert.equal(plan.decisions.length, 1);
+    assert.match(await page.locator('.project-row').first().textContent(), /1\/2 étape\(s\)/);
+    // L'IA propose les étapes ; sa liste devient des étapes du projet (sans doublon).
+    await app.evaluate(() => {
+      global.chatReply = '1. Relire la bibliographie\n2. Préparer les diapositives\n3. Répéter';
+    });
+    await page.locator('#project-plan-steps').click();
+    await page.waitForFunction(() => document.body.dataset.view === 'chat');
+    request = await lastRequest();
+    assert.match(request.messages.at(-1).content, /Propose les étapes .*Soutenir la thèse en juin/);
+    // Objectif, avancement et décisions envoyés au modèle avec la mémoire du projet.
+    assert.match(request.messages[0].content, /Objectif : Soutenir la thèse en juin/);
+    assert.match(request.messages[0].content, /Étapes \(1 sur 2 faites\)/);
+    assert.match(request.messages[0].content, /Garder ResNet-50/);
+    await app.evaluate(() => {
+      delete global.chatReply;
+    });
+    await page
+      .locator('.message.assistant')
+      .last()
+      .getByRole('button', { name: 'Ajouter aux étapes du projet' })
+      .click();
+    await page.waitForFunction(() =>
+      document.querySelector('#notice').textContent.includes('2 étape(s) ajoutée(s)'),
+    );
+    await settleWrites();
+    plan = (await readJson(profile, 'projects.json'))[0];
+    assert.deepEqual(
+      plan.steps.map((st) => st.text),
+      ['Rédiger le chapitre 3', 'Relire la bibliographie', 'Préparer les diapositives', 'Répéter'],
+    );
+    // Onglet Projet : objectif, avancement et étapes cochables depuis la conversation.
+    await page.evaluate(() => setChatPanel(true));
+    await page.locator('#chat-tab-project').click();
+    assert.match(
+      await page.locator('#chat-pane-project').textContent(),
+      /Soutenir la thèse en juin.*Étapes : 1\/4/,
+    );
+    await page.locator('#chat-pane-project .chat-steps input').nth(1).check();
+    await page.waitForFunction(() =>
+      /Étapes : 2\/4/.test(document.querySelector('#chat-pane-project').textContent),
+    );
+    await settleWrites();
+    plan = (await readJson(profile, 'projects.json'))[0];
+    assert.deepEqual(
+      plan.steps.map((st) => st.done),
+      [true, true, false, false],
+    );
+    await page.locator('#chat-tab-settings').click();
+    // Livrable : une réponse enregistrée, modifiée (nouvelle version), comparée, restaurée.
+    const lastAnswer = page.locator('.message.assistant').last();
+    await lastAnswer.getByRole('button', { name: 'Enregistrer comme livrable' }).click();
+    await lastAnswer.getByRole('button', { name: 'Nouveau livrable', exact: true }).click();
+    await page.waitForFunction(() =>
+      /version 1 enregistrée dans le projet « Thèse »/.test(
+        document.querySelector('#notice').textContent,
+      ),
+    );
+    await page.locator('#projects-tab').click();
+    await page.locator('.deliverable-card').first().click();
+    await page.locator('#deliverable-title').fill('Plan de soutenance');
+    await page.locator('#deliverable-title').dispatchEvent('change');
+    assert.match(
+      await page.locator('#deliverable-view').textContent(),
+      /Préparer les diapositives/,
+    );
+    await page.locator('#deliverable-edit').click();
+    await page
+      .locator('#deliverable-editor')
+      .fill('1. Relire la bibliographie\n2. Préparer les diapositives en anglais\n3. Répéter');
+    await page.locator('#deliverable-save').click();
+    await page.waitForFunction(() =>
+      document.querySelector('#notice').textContent.includes('version 2 enregistrée'),
+    );
+    await page.locator('#deliverable-compare').selectOption('0');
+    await page.waitForFunction(() => document.querySelector('#deliverable-view ins'));
+    assert.equal(await page.locator('#deliverable-view ins').textContent(), ' en anglais');
+    assert.equal(
+      await page.locator('#deliverable-changes').textContent(),
+      'Par rapport à la version 1 : 2 mot(s) ajouté(s), 0 retiré(s).',
+    );
+    await page.locator('#deliverable-version').selectOption('0');
+    await page.locator('#deliverable-restore').click();
+    await page.waitForFunction(() =>
+      document.querySelector('#notice').textContent.includes('la version 1 redevient'),
+    );
+    await settleWrites();
+    const deliverable = (await readJson(profile, 'projects.json'))[0].deliverables[0];
+    assert.equal(deliverable.title, 'Plan de soutenance');
+    assert.deepEqual(
+      deliverable.versions.map((v) => v.origin),
+      ['answer', 'edit', 'edit'],
+    );
+    assert.equal(deliverable.versions[2].text, deliverable.versions[0].text);
+    assert.match(
+      await page.locator('#project-timeline').textContent(),
+      /Livrable : Plan de soutenance \(version 3\)/,
+    );
     await page.locator('#projects-tab').click();
     await fs.rm(projectFiles, { recursive: true, force: true });
     page.once('dialog', (dialog) => dialog.accept());
@@ -704,6 +938,12 @@ const readJson = async (profile, name) => {
     assert.equal(graded.filter((r) => r.grades?.Vous?.verdict).length, 5);
     assert.equal(graded.filter((r) => r.grades?.Vous?.invention).length, 2);
     assert.match(await page.locator('#bench-results').textContent(), /Précision \(correct\)/);
+    // Verdict en tête : le modèle à garder, en clair, et un bouton pour l'utiliser.
+    assert.match(
+      await page.locator('#bench-verdict h3').textContent(),
+      /^Le meilleur pour vos questions : /,
+    );
+    assert.equal(await page.locator('#bench-verdict .bench-chip').count(), 3);
     assert.match(
       await page.locator('#bench-results').textContent(),
       /Quel modèle pour quelle tâche \?/,
@@ -794,8 +1034,26 @@ const readJson = async (profile, name) => {
     // Répétitions : même série lancée deux fois, stabilité mesurée.
     await page.locator('#bench-nav').click();
     await page.locator('#compare-tab').click();
+    // Benchmark simplifié : questions d'essai prêtes, choix des modèles conseillé, résumé.
+    await page.locator('#compare-prompt').fill('');
+    await page.locator('#compare-starter').click();
+    assert.match(await page.locator('#compare-count').textContent(), /^5 questions détectées/);
+    await page.locator('#compare-clear').click();
+    assert.equal(
+      await page.locator('#compare-summary').textContent(),
+      'Choisissez au moins un modèle.',
+    );
+    await page.locator('#compare-suggest').click();
+    await page.waitForFunction(() =>
+      /^5 question\(s\) × \d modèle\(s\) × 1 répétition\(s\) = \d+ réponse\(s\)/.test(
+        document.querySelector('#compare-summary').textContent,
+      ),
+    );
+    assert.ok((await page.locator('#compare-models input:checked').count()) >= 1);
+    await page.locator('#compare-clear').click();
     await page.locator('#compare-prompt').fill('Question répétée');
     for (const input of await page.locator('#compare-models input').all()) await input.check();
+    await page.evaluate(() => (document.querySelector('#compare-options').open = true));
     await page.locator('#compare-repetitions').fill('2');
     await page.locator('#compare-run').click();
     await page.waitForFunction(() =>
@@ -822,6 +1080,7 @@ const readJson = async (profile, name) => {
     await page.locator('#compare-tab').click();
     await page.locator('#compare-prompt').fill('## P1\nPremière\n---\n## P2\nSeconde');
     for (const input of await page.locator('#compare-models input').all()) await input.check();
+    await page.evaluate(() => (document.querySelector('#compare-options').open = true));
     await page.locator('#compare-repetitions').fill('2');
     await app.evaluate(() => {
       global.chatDelay = 400;
@@ -903,6 +1162,7 @@ const readJson = async (profile, name) => {
     await page.locator('#compare-prompt').fill('Question programmée');
     await page.locator('#compare-models input').first().check();
     const soon = new Date(Date.now() - 60000); // heure passée : départ le lendemain
+    await page.evaluate(() => (document.querySelector('#compare-options').open = true));
     await page
       .locator('#compare-at')
       .fill(
@@ -1276,17 +1536,21 @@ const readJson = async (profile, name) => {
 
     // Sous la réponse : copier, écouter, exporter en PDF (question et réponse, sans réseau).
     const answer = page.locator('.message.assistant').last();
-    await answer.locator('.answer-action', { hasText: 'Copier' }).click();
+    // Actions en icônes (nom accessible), export dans un menu.
+    await answer.getByRole('button', { name: 'Copier', exact: true }).click();
     await page.waitForFunction(() =>
-      [...document.querySelectorAll('.answer-action')].some((b) => b.textContent === 'Copié ✓'),
+      [...document.querySelectorAll('.answer-action')].some(
+        (b) => b.getAttribute('aria-label') === 'Copié',
+      ),
     );
     const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
     assert.ok(copied.length > 0 && !copied.includes('<'), 'texte copié sans balises');
-    assert.equal(await answer.locator('.answer-action', { hasText: 'Écouter' }).count(), 1);
+    assert.equal(await answer.getByRole('button', { name: 'Écouter' }).count(), 1);
     const pdfOut = path.join(dataDir, 'reponse.pdf');
     await app.evaluate(({ dialog }, file) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
     }, pdfOut);
+    await answer.getByRole('button', { name: 'Exporter', exact: true }).click();
     await answer.locator('.answer-action', { hasText: 'Exporter en PDF' }).click();
     await page.waitForFunction(() =>
       document.querySelector('#notice').textContent.includes('reponse.pdf'),
@@ -1296,6 +1560,7 @@ const readJson = async (profile, name) => {
     await app.evaluate(({ dialog }, file) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
     }, docxOut);
+    await answer.getByRole('button', { name: 'Exporter', exact: true }).click();
     await answer.locator('.answer-action', { hasText: 'Exporter en Word' }).click();
     await page.waitForFunction(() =>
       document.querySelector('#notice').textContent.includes('reponse.docx'),
@@ -1327,6 +1592,91 @@ const readJson = async (profile, name) => {
     assert.doesNotMatch(await page.locator('#prompt').inputValue(), /Musique/);
     assert.equal(await page.locator('#dictate').getAttribute('aria-pressed'), 'false');
     await page.locator('#prompt').fill('');
+
+    // Refonte : régénérer la dernière réponse (même question renvoyée, une seule réponse gardée).
+    const requestCount = () => app.evaluate(() => global.requests.length);
+    const waitNewRequest = async (count) => {
+      for (let i = 0; i < 200 && (await requestCount()) === count; i++)
+        await page.waitForTimeout(100);
+      await page.waitForFunction(() => !document.querySelector('#send').disabled);
+    };
+    const messagesBefore = await page.locator('#messages .message').count();
+    let sent = await requestCount();
+    await page
+      .locator('.message.assistant')
+      .last()
+      .getByRole('button', { name: 'Régénérer la réponse' })
+      .click();
+    await waitNewRequest(sent);
+    request = await lastRequest();
+    assert.match(request.messages.map((m) => m.content).join('\n'), /Quelle pluie en juillet/);
+    assert.equal(await page.locator('#messages .message').count(), messagesBefore);
+    // Modifier la dernière question : elle revient dans la zone de saisie, la fin est retirée.
+    await page
+      .locator('.message.user')
+      .last()
+      .getByRole('button', { name: 'Modifier la question' })
+      .click();
+    assert.equal(await page.locator('#prompt').inputValue(), 'Quelle pluie en juillet ?');
+    assert.equal(await page.locator('#messages .message').count(), messagesBefore - 2);
+    sent = await requestCount();
+    await page.locator('#send').click();
+    await waitNewRequest(sent);
+    assert.equal(await page.locator('#messages .message').count(), messagesBefore);
+    // Épingler une conversation : groupe « Épinglées » en tête, gardé dans le fichier.
+    await page.locator('#history .history-row').last().locator('.history-pin').click();
+    await page.waitForFunction(
+      () => document.querySelector('#history .history-group')?.textContent === 'Épinglées',
+    );
+    await settleWrites();
+    assert.equal((await readJson(profile, 'conversations.json')).filter((c) => c.pinned).length, 1);
+    await page.locator('#history .history-pin[aria-pressed="true"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('#history .history-group')?.textContent !== 'Épinglées',
+    );
+    // Palette ⌘K : retrouve une conversation par son texte et l'ouvre avec Entrée.
+    const paletteKey = process.platform === 'darwin' ? 'Meta+K' : 'Control+K';
+    await page.locator('#new').click();
+    await page.keyboard.press(paletteKey);
+    await page.waitForFunction(() => !document.querySelector('#palette').hidden);
+    await page.locator('#palette-input').fill('pluie JUILLET');
+    // Trouvée par le texte de ses messages (son titre est sa première question).
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#palette-list .palette-group')?.textContent === 'Conversations' &&
+        document.querySelector('.palette-item[aria-selected="true"]'),
+    );
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('#palette').hidden);
+    assert.match(await page.locator('#messages').textContent(), /Quelle pluie en juillet/);
+    // Palette : une page par son nom, puis Échap ferme sans rien faire.
+    await page.keyboard.press(paletteKey);
+    await page.locator('#palette-input').fill('réglages des modèles');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.body.dataset.view === 'settings');
+    await page.keyboard.press(paletteKey);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('#palette').hidden);
+    assert.equal(await page.evaluate(() => document.body.dataset.view), 'settings');
+    // Styles de réponse : « Précis » remplit température, Top P et Top K.
+    await page.locator('[data-preset="precis"]').click();
+    assert.equal(await page.locator('[name=temperature]').inputValue(), '0.2');
+    assert.equal(await page.locator('[name=top_k]').inputValue(), '20');
+    assert.equal(await page.locator('[data-preset="precis"]').getAttribute('aria-pressed'), 'true');
+    await page.locator('[name=temperature]').fill('0.5');
+    assert.equal(
+      await page.locator('[data-preset="precis"]').getAttribute('aria-pressed'),
+      'false',
+    );
+    // Accueil : la demande écrite ouvre une conversation et part tout de suite.
+    await page.locator('#home-tab').click();
+    sent = await requestCount();
+    await page.locator('#home-prompt').fill('Bonjour depuis l’accueil');
+    await page.keyboard.press('Enter');
+    await waitNewRequest(sent);
+    assert.equal(await page.evaluate(() => document.body.dataset.view), 'chat');
+    request = await lastRequest();
+    assert.match(request.messages.at(-1).content, /Bonjour depuis l’accueil/);
 
     // Recherche dans les conversations : par le texte des messages, sans tenir compte des accents.
     await page.locator('#history-search').fill('PLUIE juillet');
@@ -1519,6 +1869,32 @@ const readJson = async (profile, name) => {
     // Métier Santé : anonymisation avant l'envoi (repérage + liste personnelle), réponse remise
     // en clair, étiquettes gardées avec la conversation ; consigne de métier envoyée.
     await page.locator('#security-tab').click();
+    // Preuve locale : échanges avec le modèle comptés, connexions à Internet détaillées.
+    await page.waitForFunction(() => document.querySelector('#proof-title').textContent);
+    assert.ok(Number((await page.locator('#proof-local').textContent()).replace(/\D/g, '')) > 5);
+    await app.evaluate(() =>
+      fetch('https://api.openalex.org/works?search=texte-secret').catch(() => {}),
+    );
+    await page.locator('#proof-refresh').click();
+    await page.waitForFunction(() =>
+      document.querySelector('#proof-connections').textContent.includes('api.openalex.org'),
+    );
+    const proofRow = await page.locator('.proof-table tr').nth(1).textContent();
+    assert.match(
+      proofRow,
+      /api\.openalex\.orgRecherche bibliographique en ligneLe texte de la recherche/,
+    );
+    assert.doesNotMatch(await page.locator('#proof').textContent(), /texte-secret/);
+    assert.match(
+      await page.locator('#proof-lead').textContent(),
+      /ont transmis un texte que vous avez saisi/,
+    );
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.locator('#proof-clear').click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#proof-title').textContent === 'Rien n’a quitté cet ordinateur.',
+    );
     await page.locator('#mask-words').fill('Clinique Pasteur');
     await page.locator('#mask-save').click();
     await page.waitForFunction(() =>
@@ -1839,7 +2215,7 @@ const readJson = async (profile, name) => {
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), aucune erreur JS.',
     );
   } finally {
     await app?.close();

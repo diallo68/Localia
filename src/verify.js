@@ -450,7 +450,14 @@ function checkProjectSources(answer, docs) {
     for (const m of text.matchAll(re)) {
       const end = m.index + m[0].length;
       if (!overlaps(m.index, end))
-        found.push({ start: m.index, end, doc, place: m[1], number: m[2] && Number(m[2]) });
+        found.push({
+          start: m.index,
+          end,
+          doc,
+          place: m[1],
+          number: m[2] && Number(m[2]),
+          raw: m[0],
+        });
     }
   }
   // Noms de fichiers cités entre crochets ou parenthèses qui ne sont pas dans le projet.
@@ -463,6 +470,7 @@ function checkProjectSources(answer, docs) {
         missing: m[1].trim(),
         place: m[2],
         number: m[3] && Number(m[3]),
+        raw: m[0].slice(1, -1).trim(),
       });
   }
   found.sort((a, b) => a.start - b.start);
@@ -522,6 +530,8 @@ function checkProjectSources(answer, docs) {
       claim: claim.length > 240 ? claim.slice(0, 239) + '…' : claim,
       place,
       number: c.number || null,
+      // raw : texte exact de la citation, que l'affichage remplace par son numéro [n].
+      raw: c.raw,
     };
     if (c.missing) return { ...base, name: c.missing, status: 'introuvable', reason: 'absent' };
     const doc = c.doc;

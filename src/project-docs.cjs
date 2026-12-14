@@ -10,7 +10,7 @@ const { importPdf, importWord, saveDocument } = require('./documents.cjs');
 const office = require('./office.cjs');
 const tables = require('./tables.js');
 const { splitSections } = require('./web.cjs');
-const { scorePassages } = require('./retrieval.js');
+const { documentChunks, rankChunks } = require('./semantic.cjs');
 
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
 const PROJECT_EXTENSIONS = [
@@ -150,29 +150,18 @@ async function importProjectDocument(
   return card(saved, extra);
 }
 
-const CHUNK = 1400;
-
 // Passages des documents du projet pour cette question, dans la limite de « budget » caractères :
-// tout le texte s'il tient, sinon les passages qui partagent le plus de mots avec la question.
+// tout le texte s'il tient, sinon les passages les plus proches de la question (par les mots, et
+// par le sens quand l'index « semantic » est fourni, voir semantic.cjs).
 // En anglais (lang 'en'), les repères sont en anglais : le modèle les recopie dans sa réponse.
-function projectDocumentsContext(project, docs, question, budget, lang = 'fr', method = 'mots') {
+// ranking : méthode par les mots (« mots », « bm25 », « hybride », voir retrieval.js), ou index
+// du sens (similarités par passage, voir semantic.cjs), combiné alors aux mots.
+function projectDocumentsContext(project, docs, question, budget, lang = 'fr', ranking = 'mots') {
   const en = lang === 'en';
   if (!docs.length) return null;
-  const chunks = [];
-  docs.forEach((doc, docIndex) => {
-    const type = doc.type || (doc.word ? 'word' : 'pdf');
-    for (const page of doc.pages)
-      for (let offset = 0; offset < page.text.length; offset += CHUNK) {
-        const text = page.text.slice(offset, offset + CHUNK);
-        chunks.push({ doc, docIndex, type, page: page.number, offset, text });
-      }
-  });
-  const scores = scorePassages(
-    chunks.map((c) => c.text),
-    question,
-    method,
-  );
-  chunks.forEach((c, i) => (c.score = scores[i]));
+  const semantic = typeof ranking === 'string' ? null : ranking;
+  const method = typeof ranking === 'string' ? ranking : 'mots';
+  const chunks = rankChunks(documentChunks(docs), question, semantic, method);
   const total = chunks.reduce((n, c) => n + c.text.length + 60, 0);
   const ordered =
     total <= budget
@@ -204,7 +193,9 @@ function projectDocumentsContext(project, docs, question, budget, lang = 'fr', m
     if (!entry) used.push((entry = { name: c.doc.name, places: [] }));
     if (!entry.places.includes(c.page)) entry.places.push(c.page);
   }
-  const insufficient = partial && !selected.some((c) => c.score > 0);
+  // Sans aucun mot de la question dans les extraits (choisis par les mots seulement), le modèle
+  // est prévenu ; avec l'index du sens, un passage peut répondre sans reprendre ces mots.
+  const insufficient = partial && !semantic && !selected.some((c) => c.score > 0);
   const warning = !insufficient
     ? ''
     : en

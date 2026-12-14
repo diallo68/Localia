@@ -70,3 +70,17 @@ test('mots-clés anglais : Category et Expected', () => {
     { label: 'K1', prompt: 'Write a function.', category: 'Code', expected: 'it runs' },
   ]);
 });
+
+test('questions d’essai du Benchmark : cinq questions, catégorie et réponse attendue', () => {
+  const { STARTER_QUESTIONS } = require('../src/bench-starter.js');
+  for (const lang of ['fr', 'en']) {
+    const questions = parseQuestions(STARTER_QUESTIONS[lang]);
+    assert.equal(questions.length, 5);
+    assert.ok(questions.every((q) => q.expected && q.category && q.label));
+    assert.deepEqual(
+      questions.map((q) => q.category),
+      ['Calcul', 'Extraction', 'Synthèse', 'Rédaction', 'Honnêteté'],
+    );
+    assert.ok(questions.every((q) => !/Attendu|Expected|Catégorie|Category/.test(q.prompt)));
+  }
+});

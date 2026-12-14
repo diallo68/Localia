@@ -120,25 +120,72 @@ function fillCompareModels() {
     input.type = 'checkbox';
     input.value = m.name;
     input.checked = checked.has(m.name);
-    label.append(input, ` ${m.name} · ${(m.size / 1e9).toFixed(1)} Go`);
-    // Réglage de réflexion qui s'appliquera à la série (réglages par modèle).
+    const name = element('span', 'compare-model-name', m.name);
+    label.title = m.name;
+    label.append(input, name, element('small', 'muted', `${(m.size / 1e9).toFixed(1)} Go`));
+    // Réglage de réflexion qui s'appliquera à la série, seulement s'il a été choisi.
     const think = settings.models?.[m.name]?.think;
-    label.append(
-      element(
-        'small',
-        'think-tag' + (think === 'true' ? ' on' : ''),
-        think === 'true'
-          ? 'réflexion activée'
-          : think === 'false'
-            ? 'réflexion désactivée'
-            : 'réflexion par défaut',
-      ),
-    );
+    if (think === 'true' || think === 'false')
+      label.append(
+        element(
+          'small',
+          'think-tag' + (think === 'true' ? ' on' : ''),
+          think === 'true' ? 'réflexion activée' : 'réflexion désactivée',
+        ),
+      );
     box.append(label);
   }
   compareControls();
+  compareSummary();
 }
 modelListeners.push(fillCompareModels);
+
+// Résumé de la série avant le départ : questions × modèles × répétitions.
+function compareSummary() {
+  let n = 0;
+  try {
+    n = parseQuestions($('compare-prompt').value).length;
+  } catch {}
+  const picked = $('compare-models').querySelectorAll('input:checked').length;
+  const reps = Math.max(1, Number($('compare-repetitions').value) || 1);
+  $('compare-picked').textContent = picked ? `${picked} modèle(s) choisi(s)` : '';
+  $('compare-summary').textContent =
+    !n || !picked
+      ? !n
+        ? 'Ajoutez au moins une question.'
+        : 'Choisissez au moins un modèle.'
+      : `${n} question(s) × ${picked} modèle(s) × ${reps} répétition(s) = ${n * picked * reps} réponse(s) à noter ensuite.`;
+}
+$('compare-models').addEventListener('change', compareSummary);
+$('compare-repetitions').addEventListener('input', compareSummary);
+// Questions d'essai : cinq questions avec réponse attendue, dans la langue de l'interface.
+$('compare-starter').onclick = () => {
+  const current = $('compare-prompt').value.trim();
+  if (current && !confirm('Remplacer les questions écrites par les questions d’essai ?')) return;
+  $('compare-prompt').value = STARTER_QUESTIONS[isEnglish() ? 'en' : 'fr'];
+  $('compare-prompt').dispatchEvent(new Event('input'));
+  compareTitle = isEnglish() ? 'Starter questions' : 'Questions d’essai';
+};
+// Choix conseillé : jusqu'à trois modèles qui tiennent dans la mémoire, du plus léger au plus
+// lourd, pour comparer des tailles différentes.
+$('compare-suggest').onclick = guard(async () => {
+  const { total } = await window.localia.memory().catch(() => ({ total: 16 * 2 ** 30 }));
+  const fits = models.filter((m) => m.size && m.size < total * 0.6).sort((a, b) => a.size - b.size);
+  const chosen = new Set();
+  if (fits.length) {
+    chosen.add(fits[0].name);
+    chosen.add(fits.at(-1).name);
+    chosen.add(fits[Math.floor(fits.length / 2)].name);
+  }
+  for (const input of $('compare-models').querySelectorAll('input'))
+    input.checked = chosen.has(input.value);
+  compareSummary();
+  if (!chosen.size) notice('Aucun modèle installé ne tient confortablement dans la mémoire.');
+});
+$('compare-clear').onclick = () => {
+  for (const input of $('compare-models').querySelectorAll('input')) input.checked = false;
+  compareSummary();
+};
 
 function compareControls() {
   $('compare-run').disabled =
@@ -187,6 +234,7 @@ function questionHint() {
     $('compare-count').textContent = error.message;
     $('compare-count').classList.add('error');
   }
+  compareSummary();
 }
 $('compare-prompt').oninput = () => {
   compareTitle = null;

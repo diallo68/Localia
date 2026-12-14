@@ -362,105 +362,139 @@
       </section>
       <section id="chat-view">
         <div id="chat-panel" class="chat-panel" aria-label="Réglages de la réponse">
-          <h2 class="chat-panel-title"><i data-icon="settings"></i>Réglages de la réponse</h2>
-          <details class="vocab-help">
-            <summary>Tâche, compétence ou parcours : que choisir ?</summary>
-            <dl>
-              <dt>Tâche</dt>
-              <dd>
-                Le type de travail attendu (résumer, extraire, calculer, relire…) : une consigne
-                fournie par Localia, qui sert aussi à conseiller un modèle.
-              </dd>
-              <dt>Compétence</dt>
-              <dd>
-                Une consigne précise et réutilisable, écrite dans un fichier du dossier Compétences
-                ; on l’appelle aussi en tapant son appel, par exemple /article-resume. Elle s’appuie
-                sur une tâche.
-              </dd>
-              <dt>Parcours</dt>
-              <dd>
-                Une compétence en plusieurs étapes, à enchaîner dans l’ordre ; chaque étape peut
-                aussi être appelée seule.
-              </dd>
-            </dl>
-            <p class="muted">Pour une simple question, laissez « Libre » et « Aucune ».</p>
-          </details>
-          <div class="toolbar">
-            <label class="pick" for="project"
-              ><i data-icon="folder"></i
-              ><span class="pick-text"
-                ><small>Projet</small
-                ><select id="project">
-                  <option value="">Aucun</option>
-                </select></span
-              ><i data-icon="chevron"></i></label
-            ><label class="pick" for="task"
-              ><i data-icon="file"></i
-              ><span class="pick-text"
-                ><small>Tâche</small
-                ><select id="task">
-                  <option value="">Libre</option>
-                </select></span
-              ><i data-icon="chevron"></i></label
-            ><label class="pick" for="skill"
-              ><i data-icon="bulb"></i
-              ><span class="pick-text"
-                ><small>Compétence</small
-                ><select id="skill">
-                  <option value="">Aucune</option>
-                </select></span
-              ><i data-icon="chevron"></i></label
-            ><label class="pick" for="model"
-              ><i data-icon="cube"></i
-              ><span class="pick-text"
-                ><small>Modèle actif</small
-                ><select id="model">
-                  <option value="">Aucun modèle installé</option>
-                </select></span
-              ><i data-icon="chevron"></i></label
-            ><button id="engine-card" class="pick" type="button" aria-expanded="false">
-              <i data-icon="cpu"></i
-              ><span class="pick-text"
-                ><small>Exécution locale</small><span id="engine-state">Vérification…</span></span
-              ><i data-icon="chevron"></i>
+          <div class="chat-tabs" role="tablist" aria-label="Panneau de la conversation">
+            <button
+              id="chat-tab-settings"
+              role="tab"
+              type="button"
+              aria-selected="true"
+              aria-controls="chat-pane-settings"
+            >
+              Réglages</button
+            ><button
+              id="chat-tab-sources"
+              role="tab"
+              type="button"
+              aria-selected="false"
+              aria-controls="chat-pane-sources"
+            >
+              Sources <span id="chat-sources-count" class="chat-tab-count"></span></button
+            ><button
+              id="chat-tab-project"
+              role="tab"
+              type="button"
+              aria-selected="false"
+              aria-controls="chat-pane-project"
+            >
+              Projet
             </button>
           </div>
-          <div id="engine-panel" hidden>
-            <p id="engine-detail"></p>
-            <div class="engine-switch" role="group" aria-label="Moteur des réponses">
-              <button id="engine-local" type="button" aria-pressed="false">Moteur intégré</button
-              ><button id="engine-ollama" type="button" aria-pressed="false">Ollama</button
-              ><button id="engine-foundry" type="button" aria-pressed="false" hidden>
-                Foundry Local</button
-              ><button id="engine-apple" type="button" aria-pressed="false" hidden>
-                Apple Intelligence
+          <div id="chat-pane-sources" class="chat-pane" role="tabpanel" hidden></div>
+          <div id="chat-pane-project" class="chat-pane" role="tabpanel" hidden>
+            <div id="chat-project-plan" class="chat-pane"></div>
+            <section
+              id="chat-project"
+              class="chat-project"
+              hidden
+              aria-labelledby="chat-project-title"
+            >
+              <h3 id="chat-project-title"></h3>
+              <p id="chat-project-info" class="muted"></p>
+              <div id="chat-project-docs" class="overview-list"></div>
+              <button id="chat-project-open" class="link-button" type="button">
+                Ouvrir la page du projet
+              </button>
+            </section>
+          </div>
+          <div id="chat-pane-settings" class="chat-pane" role="tabpanel">
+            <h2 class="chat-panel-title"><i data-icon="settings"></i>Réglages de la réponse</h2>
+            <details class="vocab-help">
+              <summary>Tâche, compétence ou parcours : que choisir ?</summary>
+              <dl>
+                <dt>Tâche</dt>
+                <dd>
+                  Le type de travail attendu (résumer, extraire, calculer, relire…) : une consigne
+                  fournie par Localia, qui sert aussi à conseiller un modèle.
+                </dd>
+                <dt>Compétence</dt>
+                <dd>
+                  Une consigne précise et réutilisable, écrite dans un fichier du dossier
+                  Compétences ; on l’appelle aussi en tapant son appel, par exemple /article-resume.
+                  Elle s’appuie sur une tâche.
+                </dd>
+                <dt>Parcours</dt>
+                <dd>
+                  Une compétence en plusieurs étapes, à enchaîner dans l’ordre ; chaque étape peut
+                  aussi être appelée seule.
+                </dd>
+              </dl>
+              <p class="muted">Pour une simple question, laissez « Libre » et « Aucune ».</p>
+            </details>
+            <div class="toolbar">
+              <label class="pick" for="project"
+                ><i data-icon="folder"></i
+                ><span class="pick-text"
+                  ><small>Projet</small
+                  ><select id="project">
+                    <option value="">Aucun</option>
+                  </select></span
+                ><i data-icon="chevron"></i></label
+              ><label class="pick" for="task"
+                ><i data-icon="file"></i
+                ><span class="pick-text"
+                  ><small>Tâche</small
+                  ><select id="task">
+                    <option value="">Libre</option>
+                  </select></span
+                ><i data-icon="chevron"></i></label
+              ><label class="pick" for="skill"
+                ><i data-icon="bulb"></i
+                ><span class="pick-text"
+                  ><small>Compétence</small
+                  ><select id="skill">
+                    <option value="">Aucune</option>
+                  </select></span
+                ><i data-icon="chevron"></i></label
+              ><label class="pick" for="model"
+                ><i data-icon="cube"></i
+                ><span class="pick-text"
+                  ><small>Modèle actif</small
+                  ><select id="model">
+                    <option value="">Aucun modèle installé</option>
+                  </select></span
+                ><i data-icon="chevron"></i></label
+              ><button id="engine-card" class="pick" type="button" aria-expanded="false">
+                <i data-icon="cpu"></i
+                ><span class="pick-text"
+                  ><small>Exécution locale</small><span id="engine-state">Vérification…</span></span
+                ><i data-icon="chevron"></i>
               </button>
             </div>
-            <button id="engine-refresh" type="button"><i data-icon="refresh"></i>Actualiser</button
-            ><button id="engine-connect" type="button" hidden>Démarrer Ollama</button
-            ><button id="engine-library" type="button">Bibliothèque de modèles</button>
-          </div>
-          <section
-            id="chat-project"
-            class="chat-project"
-            hidden
-            aria-labelledby="chat-project-title"
-          >
-            <h3 id="chat-project-title"></h3>
-            <p id="chat-project-info" class="muted"></p>
-            <div id="chat-project-docs" class="overview-list"></div>
-            <button id="chat-project-open" class="link-button" type="button">
-              Ouvrir la page du projet
-            </button>
-          </section>
-          <div class="conversation-actions">
-            <button id="model-settings" type="button" title="Réglages de ce modèle">
-              <i data-icon="settings"></i>Réglages du modèle</button
-            ><button id="rename-conversation" type="button" hidden>
-              <i data-icon="edit"></i>Renommer</button
-            ><button id="delete-conversation" type="button" hidden>
-              <i data-icon="trash"></i>Supprimer la conversation
-            </button>
+            <div id="engine-panel" hidden>
+              <p id="engine-detail"></p>
+              <div class="engine-switch" role="group" aria-label="Moteur des réponses">
+                <button id="engine-local" type="button" aria-pressed="false">Moteur intégré</button
+                ><button id="engine-ollama" type="button" aria-pressed="false">Ollama</button
+                ><button id="engine-foundry" type="button" aria-pressed="false" hidden>
+                  Foundry Local</button
+                ><button id="engine-apple" type="button" aria-pressed="false" hidden>
+                  Apple Intelligence
+                </button>
+              </div>
+              <button id="engine-refresh" type="button">
+                <i data-icon="refresh"></i>Actualiser</button
+              ><button id="engine-connect" type="button" hidden>Démarrer Ollama</button
+              ><button id="engine-library" type="button">Bibliothèque de modèles</button>
+            </div>
+            <div class="conversation-actions">
+              <button id="model-settings" type="button" title="Réglages de ce modèle">
+                <i data-icon="settings"></i>Réglages du modèle</button
+              ><button id="rename-conversation" type="button" hidden>
+                <i data-icon="edit"></i>Renommer</button
+              ><button id="delete-conversation" type="button" hidden>
+                <i data-icon="trash"></i>Supprimer la conversation
+              </button>
+            </div>
           </div>
         </div>
         <div class="chat-main">
@@ -470,10 +504,10 @@
               type="button"
               aria-expanded="false"
               aria-controls="chat-panel"
-              title="Projet, tâche, compétence, modèle et moteur"
+              title="Réglages, sources citées et projet de la conversation"
             >
               <i data-icon="cube"></i><span id="chat-model-label"></span
-              ><span class="chat-bar-action">Réglages avancés</span><i data-icon="chevron"></i>
+              ><span class="chat-bar-action">Panneau</span><i data-icon="chevron"></i>
             </button>
           </div>
           <p id="task-advice" class="task-advice" role="status" hidden></p>
@@ -1829,6 +1863,7 @@
     <script src="compare.js"></script>
     <script src="benchmark.js"></script>
     <script src="projects.js"></script>
+    <script src="chat-panel.js"></script>
     <script src="bibliography-view.js"></script>
     <script src="files-view.js"></script>
     <script src="skills-view.js"></script>

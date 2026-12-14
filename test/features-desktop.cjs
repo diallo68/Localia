@@ -555,6 +555,23 @@ const readJson = async (profile, name) => {
     assert.doesNotMatch(await cited.textContent(), /présentation\.pptx/);
     await cited.locator('.citation').nth(2).click();
     await sources.locator('li[data-n="3"].flash').waitFor();
+    // Panneau à onglets : toutes les sources citées de la conversation, cliquables.
+    await page.evaluate(() => setChatPanel(true));
+    await page.locator('#chat-tab-sources').click();
+    assert.equal(await page.locator('#chat-sources-count').textContent(), '3');
+    assert.equal(await page.locator('#chat-pane-sources .chat-source').count(), 3);
+    assert.match(
+      await page.locator('#chat-pane-sources').textContent(),
+      /3 source\(s\) citée\(s\) · 2 confirmée\(s\), 1 à vérifier/,
+    );
+    await sources.evaluate((box) =>
+      box.querySelectorAll('li.flash').forEach((li) => li.classList.remove('flash')),
+    );
+    await page.locator('#chat-pane-sources .chat-source button').nth(1).click();
+    await sources.locator('li[data-n="2"].flash').waitFor();
+    await page.locator('#chat-tab-project').click();
+    assert.match(await page.locator('#chat-pane-project').textContent(), /Thèse|Aucun projet/);
+    await page.locator('#chat-tab-settings').click();
     // Projet par objectif : objectif et échéance, étapes cochées, décisions, chronologie.
     await page.locator('#projects-tab').click();
     await page.locator('#project-objective').fill('Soutenir la thèse en juin');
@@ -617,6 +634,24 @@ const readJson = async (profile, name) => {
       plan.steps.map((st) => st.text),
       ['Rédiger le chapitre 3', 'Relire la bibliographie', 'Préparer les diapositives', 'Répéter'],
     );
+    // Onglet Projet : objectif, avancement et étapes cochables depuis la conversation.
+    await page.evaluate(() => setChatPanel(true));
+    await page.locator('#chat-tab-project').click();
+    assert.match(
+      await page.locator('#chat-pane-project').textContent(),
+      /Soutenir la thèse en juin.*Étapes : 1\/4/,
+    );
+    await page.locator('#chat-pane-project .chat-steps input').nth(1).check();
+    await page.waitForFunction(() =>
+      /Étapes : 2\/4/.test(document.querySelector('#chat-pane-project').textContent),
+    );
+    await settleWrites();
+    plan = (await readJson(profile, 'projects.json'))[0];
+    assert.deepEqual(
+      plan.steps.map((st) => st.done),
+      [true, true, false, false],
+    );
+    await page.locator('#chat-tab-settings').click();
     // Livrable : une réponse enregistrée, modifiée (nouvelle version), comparée, restaurée.
     const lastAnswer = page.locator('.message.assistant').last();
     await lastAnswer.getByRole('button', { name: 'Enregistrer comme livrable' }).click();
@@ -2180,7 +2215,7 @@ const readJson = async (profile, name) => {
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), aucune erreur JS.',
     );
   } finally {
     await app?.close();

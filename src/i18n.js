@@ -1314,6 +1314,25 @@ const EN = {
   'Étapes du Benchmark': 'Benchmark steps',
   'Lancer une série': 'Run a series',
   'Résultats et notation': 'Results and grading',
+  // Panneau de la conversation à onglets.
+  'Panneau de la conversation': 'Conversation panel',
+  Panneau: 'Panel',
+  Réglages: 'Settings',
+  Sources: 'Sources',
+  'Réglages, sources citées et projet de la conversation':
+    'Settings, cited sources and project of the conversation',
+  'Document joint': 'Attached document',
+  'Aucune source citée pour l’instant.': 'No source cited yet.',
+  'Joignez un document ou choisissez un projet avec des documents : les passages cités dans les réponses s’affichent ici, avec leur vérification.':
+    'Attach a document or choose a project with documents: passages cited in the answers appear here, with their check.',
+  'Aucun projet pour cette conversation.': 'No project for this conversation.',
+  'Un projet garde l’objectif, les étapes, les décisions et les documents : Localia s’en sert pour chaque réponse.':
+    'A project keeps the objective, steps, decisions and documents: Localia uses them for every answer.',
+  'Choisir un projet': 'Choose a project',
+  'Pas encore d’étapes : ajoutez-les depuis la page du projet.':
+    'No steps yet: add them from the project page.',
+  'Dernière décision': 'Latest decision',
+  'Ouvrir le projet': 'Open the project',
   // Benchmark simplifié.
   'Quel modèle pour votre travail ?': 'Which model for your work?',
   'Posez les mêmes questions à plusieurs modèles, sur cet ordinateur, puis notez les réponses à l’étape 2 : Localia vous dit lequel garder.':
@@ -1865,6 +1884,11 @@ const EN_PATTERNS = [
   [/^Conversation : (.*)$/, 'Conversation: $1'],
   [/^Note : (.*)$/, 'Note: $1'],
   [/^(\d+) modèle\(s\) choisi\(s\)$/, '$1 model(s) chosen'],
+  [
+    /^(\d+) source\(s\) citée\(s\) · (\d+) confirmée\(s\), (\d+) à vérifier$/,
+    '$1 cited source(s) · $2 confirmed, $3 to check',
+  ],
+  [/^Étapes : (\d+)\/(\d+)$/, 'Steps: $1/$2'],
   [
     /^(\d+) question\(s\) × (\d+) modèle\(s\) × (\d+) répétition\(s\) = (\d+) réponse\(s\) à noter ensuite\.$/,
     '$1 question(s) × $2 model(s) × $3 repetition(s) = $4 answer(s) to grade afterwards.',

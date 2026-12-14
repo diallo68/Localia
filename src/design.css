@@ -1545,3 +1545,157 @@ body[data-mode='avance'] .privacy {
 #compare-models label.check small {
   flex-shrink: 0;
 }
+
+/* ——— Panneau de la conversation à onglets ——— */
+.chat-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  margin: 0 -14px;
+  padding: 12px 12px 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.chat-tabs button {
+  flex: 1;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 6px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  justify-content: center;
+}
+.chat-tabs button[aria-selected='true'] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.chat-tab-count:not(:empty) {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 18px;
+}
+.chat-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.chat-pane[hidden] {
+  display: none;
+}
+#chat-pane-settings .chat-panel-title {
+  display: none;
+}
+.chat-pane-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.chat-pane-title {
+  margin: 0;
+  font-size: 16px;
+}
+.chat-pane-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.chat-pane-doc p,
+.chat-pane-decision {
+  margin: 0;
+  font-size: 13px;
+}
+.chat-pane-empty {
+  padding: 16px 4px 0;
+}
+.chat-pane-empty p {
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+.chat-source-list,
+.chat-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chat-source button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.chat-source.ok button {
+  border-left-color: var(--ok, #2f855a);
+}
+.chat-source.partial button,
+.chat-source.warn button {
+  border-left-color: var(--warn, #c05621);
+}
+.chat-source button .source-number {
+  grid-row: span 3;
+}
+.chat-source-where {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-source-claim {
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.chat-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.chat-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.chat-steps li.done label {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+/* Onglet Projet : le titre est celui du cadre, la carte des documents suit sans le répéter. */
+#chat-pane-project #chat-project-title {
+  display: none;
+}
+#chat-pane-project .chat-project {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}

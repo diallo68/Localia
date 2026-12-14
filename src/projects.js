@@ -25,6 +25,7 @@ async function persistProjects() {
   projects = await window.localia.saveProjects(projects);
   fillProjectSelect();
   renderProjects();
+  if (typeof renderChatPlan === 'function') renderChatPlan();
 }
 
 // Menu « Projet » des conversations.

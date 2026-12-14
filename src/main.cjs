@@ -2708,6 +2708,8 @@ const agent = createAgent({
       ? global.agentRun('openExternal', [url])
       : shell.openExternal(url),
   home: os.homedir(),
+  // Tests automatiques (commandes simulées) : comportement macOS sur tous les systèmes.
+  platform: () => (process.env.LOCALIA_TEST_DATA && global.agentRun ? 'darwin' : process.platform),
   exists: (file) =>
     process.env.LOCALIA_TEST_DATA && global.agentRun
       ? Promise.resolve(true)

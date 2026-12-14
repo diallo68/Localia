@@ -2887,6 +2887,10 @@ progress {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
   }
+  /* Fenêtre basse : la colonne de la conversation défile au lieu de passer sous le panneau. */
+  .chat-main {
+    overflow-y: auto;
+  }
   .chat-panel {
     grid-column: 1;
     grid-row: 2;

@@ -2220,7 +2220,10 @@ const readJson = async (profile, name) => {
       global.agentRun = async (cmd, args) => {
         global.agentCalls.push([cmd, args]);
         if (cmd === 'mdfind')
-          return { stdout: `${process.env.HOME}/Documents/facture-novembre.pdf\n` };
+          // Dossier de l'utilisateur selon le système (Windows : C:\Users\…).
+          return {
+            stdout: `${process.mainModule.require('node:path').join(process.mainModule.require('node:os').homedir(), 'Documents', 'facture-novembre.pdf')}\n`,
+          };
         if (cmd === 'shortcuts' && args[0] === 'list')
           return { stdout: 'Facturation (3F64A182-1111-2222-3333-444455556666)\n' };
         return { stdout: '' };

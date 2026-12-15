@@ -366,7 +366,12 @@ $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
 function Get-Role($el) {
   $c = $el.Current
   if ($c.IsPassword) { return 'AXSecureTextField' }
-  return $roles[($c.ControlType.ProgrammaticName -replace '^ControlType\\.', '')]
+  $role = $roles[($c.ControlType.ProgrammaticName -replace '^ControlType\\.', '')]
+  if ($role) { return $role }
+  # Contrôle classique mal décrit (ex. champ « Edit » vu comme « Pane ») : modifiable = champ.
+  $vp = $null
+  if ($el.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$vp) -and -not $vp.Current.IsReadOnly) { return 'AXTextArea' }
+  return $null
 }
 function Get-Window {
   $p = Get-Process | Where-Object { $_.ProcessName -eq $env:LOCALIA_APP -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1

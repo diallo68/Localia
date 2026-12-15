@@ -231,7 +231,7 @@ test(
         const raw = `${system.UI_WINDOWS_PRELUDE}
 $win = Get-Window
 $w = [Windows.Automation.TreeWalker]::RawViewWalker
-function Show($el, $d) { if ($d -gt 6) { return }; $k = $w.GetFirstChild($el); while ($null -ne $k) { ('  ' * $d) + $k.Current.ControlType.ProgrammaticName + ' | ' + $k.Current.Name + ' | ' + $k.Current.ClassName; Show $k ($d + 1); $k = $w.GetNextSibling($k) } }
+function Show($el, $d) { if ($d -gt 6) { return }; $k = $w.GetFirstChild($el); while ($null -ne $k) { ('  ' * $d) + $k.Current.ControlType.ProgrammaticName + ' | ' + $k.Current.Name + ' | ' + $k.Current.ClassName + ' | ' + (($k.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }) -join ','); Show $k ($d + 1); $k = $w.GetNextSibling($k) } }
 Show $win 0`;
         const { stdout } = await run('powershell.exe', system.encodedPowerShell(raw), {
           env: { ...process.env, LOCALIA_APP: 'notepad' },

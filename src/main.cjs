@@ -2697,7 +2697,7 @@ const execFileAsync = require('node:util').promisify(require('node:child_process
 // Tests : global.agentRun remplace l'exécution réelle (aucune application n'est pilotée).
 const agentRun = (cmd, args, options = {}) =>
   process.env.LOCALIA_TEST_DATA && global.agentRun
-    ? global.agentRun(cmd, args)
+    ? global.agentRun(cmd, args, options)
     : execFileAsync(cmd, args, { timeout: 30000, maxBuffer: 1024 * 1024, ...options });
 // Système de « Agir ». Tests automatiques (commandes simulées) : macOS par défaut, ou le système
 // choisi par global.agentPlatform, quel que soit le système qui lance les tests.

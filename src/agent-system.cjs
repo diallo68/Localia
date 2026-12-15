@@ -313,6 +313,20 @@ async function listScripts(dir, platform) {
       file: path.join(dir, n),
     }));
 }
+// Windows PowerShell 5.1 lit un script sans BOM en Windows-1252 : un script UTF-8 accentué
+// reçoit donc la marque UTF-8 dans la copie de Localia (le fichier d'origine n'est pas touché).
+const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+function scriptCopy(bytes, platform) {
+  if (platform !== 'win32' || bytes.subarray(0, 3).equals(UTF8_BOM)) return bytes;
+  if (bytes.subarray(0, 2).equals(Buffer.from([0xff, 0xfe]))) return bytes; // UTF-16
+  if (!bytes.some((b) => b > 0x7f)) return bytes; // ASCII seul
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return bytes; // pas de l'UTF-8 (Windows-1252) : laissé tel quel
+  }
+  return Buffer.concat([UTF8_BOM, bytes]);
+}
 async function addScript(dir, source, platform) {
   const extension = SCRIPT_EXTENSIONS[platform];
   if (!extension) throw new Error('Actions personnalisées : Windows et Linux seulement.');
@@ -324,18 +338,18 @@ async function addScript(dir, source, platform) {
   await fsp.mkdir(dir, { recursive: true });
   const base = safeFileName(path.basename(source).slice(0, -extension.length));
   const target = await freeName(dir, base, extension);
-  await fsp.copyFile(source, target);
+  await fsp.writeFile(target, scriptCopy(await fsp.readFile(source), platform));
   if (platform === 'linux') await fsp.chmod(target, 0o700);
   return { id: scriptId(target), name: path.basename(target, extension), file: target };
 }
 // Commande d'un script : le chemin vient de la liste de Localia, jamais du modèle.
+// Windows : sortie du script en UTF-8 (sinon page de code de la console), chemin en variable.
+const SCRIPT_WINDOWS_RUN =
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8; & $env:LOCALIA_SCRIPT_FILE';
 const scriptCommand = (platform, file) =>
   platform === 'win32'
-    ? [
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file],
-      ]
-    : ['bash', [file]];
+    ? ['powershell.exe', [...POWERSHELL_ARGS, SCRIPT_WINDOWS_RUN], { LOCALIA_SCRIPT_FILE: file }]
+    : ['bash', [file], {}];
 
 module.exports = {
   SCRIPT_EXTENSIONS,

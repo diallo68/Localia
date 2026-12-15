@@ -207,11 +207,11 @@ function createAgent({
   }
   // Script coché : texte d'entrée en variable d'environnement (LOCALIA_INPUT), sortie lue.
   async function runScript(script, input) {
-    const [cmd, args] = system.scriptCommand(sys(), script.file);
+    const [cmd, args, env] = system.scriptCommand(sys(), script.file);
     const { stdout } = await run(cmd, args, {
       timeout: 120000,
       cwd: home,
-      env: { ...process.env, LOCALIA_INPUT: input || '' },
+      env: { ...process.env, ...env, LOCALIA_INPUT: input || '' },
     });
     const text = String(stdout || '').trim();
     return {

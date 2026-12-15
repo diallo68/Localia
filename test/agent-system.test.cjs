@@ -242,6 +242,19 @@ test('actions personnalisées : copie du script ajouté, lancement après accord
       scriptsDir,
     });
     await assert.rejects(agent.addScript(path.join(home, 'x.exe')), /Choisissez un script/);
+    // Windows : copie d'un script UTF-8 accentué marquée UTF-8 (BOM), Windows-1252 laissé tel quel.
+    if (platform === 'win32') {
+      const accented = path.join(home, `Reçu${ext}`);
+      await fs.writeFile(accented, 'Write-Output "Reçu"');
+      const copy = await fs.readFile((await agent.addScript(accented)).file);
+      assert.deepEqual([...copy.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+      const ansi = path.join(home, `Ancien${ext}`);
+      await fs.writeFile(ansi, Buffer.from([0x23, 0x20, 0xe9])); // « # é » en Windows-1252
+      assert.deepEqual(
+        [...(await fs.readFile((await agent.addScript(ansi)).file))],
+        [0x23, 0x20, 0xe9],
+      );
+    }
     const added = await agent.addScript(source);
     assert.equal(added.id, `script:Facture client${ext}`);
     await fs.writeFile(source, 'echo modifié');
@@ -255,7 +268,11 @@ test('actions personnalisées : copie du script ajouté, lancement après accord
     assert.equal(result.output, 'Facture créée pour Durand');
     const [cmd, args, options] = calls.at(-1);
     assert.equal(cmd, platform === 'win32' ? 'powershell.exe' : 'bash');
-    assert.equal(args.at(-1), added.file, 'chemin de la copie, pas celui du modèle');
+    // Chemin de la copie, pas celui du modèle (Windows : en variable, sortie en UTF-8).
+    if (platform === 'win32') {
+      assert.equal(options.env.LOCALIA_SCRIPT_FILE, added.file);
+      assert.match(args.at(-1), /OutputEncoding.*& \$env:LOCALIA_SCRIPT_FILE$/);
+    } else assert.equal(args.at(-1), added.file);
     assert.equal(options.cwd, home);
     await assert.rejects(
       agent.execute({ type: 'run_shortcut', name: 'Facture client (2)' }, { allowed }),

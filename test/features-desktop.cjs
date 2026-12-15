@@ -2220,8 +2220,8 @@ const readJson = async (profile, name) => {
     // action hors catalogue refusée, journal. Exécution simulée : aucune application pilotée.
     await app.evaluate(() => {
       global.agentCalls = [];
-      global.agentRun = async (cmd, args) => {
-        global.agentCalls.push([cmd, args]);
+      global.agentRun = async (cmd, args, options) => {
+        global.agentCalls.push([cmd, args, options?.env?.LOCALIA_SCRIPT_FILE]);
         if (cmd === 'mdfind')
           // Dossier de l'utilisateur selon le système (Windows : C:\Users\…).
           return {
@@ -2362,7 +2362,7 @@ const readJson = async (profile, name) => {
     await page.waitForSelector('.agent-step[data-type="run_shortcut"].fait');
     const scriptRun = (await app.evaluate(() => global.agentCalls)).at(-1);
     assert.equal(scriptRun[0], 'powershell.exe');
-    assert.equal(scriptRun[1].at(-1), path.join(profile, 'actions-perso', 'Facture client.ps1'));
+    assert.equal(scriptRun[2], path.join(profile, 'actions-perso', 'Facture client.ps1'));
     await page.locator('#agent-shortcuts-list li button').click();
     await page.waitForFunction(() =>
       /\(0 autorisé\)/.test(document.querySelector('#agent-shortcuts summary').textContent),

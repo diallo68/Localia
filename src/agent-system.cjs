@@ -358,6 +358,11 @@ const scriptCommand = (platform, file) =>
 const UI_WINDOWS_PRELUDE = `$ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+# Fournisseurs côté client : description des contrôles Win32 classiques (champs, listes…).
+try {
+  Add-Type -AssemblyName UIAutomationClientsideProviders
+  [Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly([UIAutomationClientsideProviders.UIAutomationClientSideProviders].Assembly.GetName())
+} catch {}
 $roles = @{ Button = 'AXButton'; Edit = 'AXTextField'; Document = 'AXTextArea'; ComboBox = 'AXComboBox';
   CheckBox = 'AXCheckBox'; RadioButton = 'AXRadioButton'; SplitButton = 'AXMenuButton';
   MenuItem = 'AXMenuItem'; Hyperlink = 'AXLink'; TabItem = 'AXTab'; ListItem = 'AXRow';

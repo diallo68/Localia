@@ -218,9 +218,26 @@ test(
         apps = await agent.uiApps();
       }
       assert.ok(apps.includes('notepad'), `Bloc-notes absent : ${apps.join(', ')}`);
-      const read = await agent.uiRead('notepad');
-      const index = read.elements.findIndex((e) => /AXTextArea|AXTextField/.test(e.role));
-      assert.ok(index >= 0, `zone de texte absente : ${JSON.stringify(read).slice(0, 500)}`);
+      // Le Bloc-notes récent construit son contenu après l'ouverture de la fenêtre.
+      let read;
+      let index = -1;
+      for (let i = 0; i < 30 && index < 0; i++) {
+        read = await agent.uiRead('notepad');
+        index = read.elements.findIndex((e) => /AXTextArea|AXTextField/.test(e.role));
+        if (index < 0) await new Promise((r) => setTimeout(r, 500));
+      }
+      if (index < 0) {
+        // Diagnostic : arbre brut de la fenêtre (types de contrôles), sans filtre.
+        const raw = `${system.UI_WINDOWS_PRELUDE}
+$win = Get-Window
+$w = [Windows.Automation.TreeWalker]::RawViewWalker
+function Show($el, $d) { if ($d -gt 6) { return }; $k = $w.GetFirstChild($el); while ($null -ne $k) { ('  ' * $d) + $k.Current.ControlType.ProgrammaticName + ' | ' + $k.Current.Name + ' | ' + $k.Current.ClassName; Show $k ($d + 1); $k = $w.GetNextSibling($k) } }
+Show $win 0`;
+        const { stdout } = await run('powershell.exe', system.encodedPowerShell(raw), {
+          env: { ...process.env, LOCALIA_APP: 'notepad' },
+        }).catch((e) => ({ stdout: String(e.stderr || e.message) }));
+        assert.fail(`zone de texte absente : ${JSON.stringify(read)}\n${stdout.slice(0, 3000)}`);
+      }
       const { step, error } = parseUiStep(
         `\`\`\`json\n{"action":"type","element":${index + 1},"text":"Bonjour (Localia) 100%","reason":"essai"}\n\`\`\``,
         read,

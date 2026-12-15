@@ -606,6 +606,7 @@ else:
 
 module.exports = {
   UI_LINUX_SCRIPT,
+  UI_WINDOWS_PRELUDE,
   UI_WINDOWS_LIST,
   UI_WINDOWS_READ,
   UI_WINDOWS_ACT,

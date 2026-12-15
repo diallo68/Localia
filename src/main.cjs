@@ -2697,7 +2697,7 @@ const execFileAsync = require('node:util').promisify(require('node:child_process
 // Tests : global.agentRun remplace l'exécution réelle (aucune application n'est pilotée).
 const agentRun = (cmd, args, options = {}) =>
   process.env.LOCALIA_TEST_DATA && global.agentRun
-    ? global.agentRun(cmd, args)
+    ? global.agentRun(cmd, args, options)
     : execFileAsync(cmd, args, { timeout: 30000, maxBuffer: 1024 * 1024, ...options });
 // Système de « Agir ». Tests automatiques (commandes simulées) : macOS par défaut, ou le système
 // choisi par global.agentPlatform, quel que soit le système qui lance les tests.
@@ -2718,6 +2718,8 @@ const agent = createAgent({
   home: os.homedir(),
   // Tests automatiques (commandes simulées) : comportement macOS sur tous les systèmes.
   platform: () => agentPlatform(),
+  // Actions personnalisées (Windows, Linux) : copies des scripts ajoutés par l'utilisateur.
+  scriptsDir: path.join(app.getPath('userData'), 'actions-perso'),
   exists: (file) =>
     process.env.LOCALIA_TEST_DATA && global.agentRun
       ? Promise.resolve(true)
@@ -2748,9 +2750,52 @@ handle('agent-shortcuts', async () => {
   try {
     list = await agent.listShortcuts();
   } catch (e) {
-    error = 'Liste des Raccourcis illisible : l’app Raccourcis est-elle installée ?';
+    error =
+      agentPlatform() === 'darwin'
+        ? 'Liste des Raccourcis illisible : l’app Raccourcis est-elle installée ?'
+        : 'Liste des actions personnalisées illisible.';
   }
-  return { list: list.map((s) => ({ ...s, allowed: ids.includes(s.id) })), error };
+  return {
+    list: list.map(({ file, ...s }) => ({ ...s, allowed: ids.includes(s.id) })),
+    error,
+  };
+});
+// Actions personnalisées (Windows, Linux) : ajout d'un script choisi par l'utilisateur, retrait
+// de la copie de Localia, ouverture du dossier.
+handle('agent-script-add', async () => {
+  const platform = agentPlatform();
+  const extension = { win32: 'ps1', linux: 'sh' }[platform];
+  if (!extension) throw new Error('Actions personnalisées : Windows et Linux seulement.');
+  const picked =
+    process.env.LOCALIA_TEST_DATA && global.agentScriptPick
+      ? { canceled: false, filePaths: [global.agentScriptPick] }
+      : await dialog.showOpenDialog(window, {
+          title: 'Ajouter une action personnalisée',
+          properties: ['openFile'],
+          filters: [{ name: `Script (.${extension})`, extensions: [extension] }],
+        });
+  if (picked.canceled || !picked.filePaths[0]) return null;
+  const script = await agent.addScript(picked.filePaths[0]);
+  return { id: script.id, name: script.name };
+});
+handle('agent-script-remove', async (id) => {
+  const script = (await agent.listShortcuts()).find((s) => s.id === id);
+  if (!script) return readSettings();
+  await fs.rm(script.file, { force: true });
+  // Réglages renvoyés à l'interface, sans l'action retirée.
+  const current = await readSettings();
+  const next = normalizeSettings({
+    ...current,
+    agentShortcuts: (current.agentShortcuts || []).filter((x) => x !== id),
+  });
+  await writeJson('settings.json', next, 'Réglages trop volumineux.');
+  return next;
+});
+handle('agent-scripts-open', async () => {
+  const dir = path.join(app.getPath('userData'), 'actions-perso');
+  await fs.mkdir(dir, { recursive: true });
+  const error = await shell.openPath(dir);
+  if (error) throw new Error(error);
 });
 const MAX_AGENT_JOURNAL = 200;
 const readAgentJournal = () =>

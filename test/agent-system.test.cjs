@@ -163,7 +163,7 @@ test('Windows : application lancée depuis la liste du menu Démarrer, volume pa
   assert.equal(cmd, 'powershell.exe');
   assert.equal(args.at(-1), system.WINDOWS_VOLUME_SCRIPT, 'script fixe');
   assert.equal(options.env.LOCALIA_LEVEL, '35');
-  await assert.rejects(agent.execute({ type: 'run_shortcut', name: 'X' }), /macOS/);
+  await assert.rejects(agent.execute({ type: 'run_shortcut', name: 'X' }), /non autorisée/);
   await fs.rm(home, { recursive: true, force: true });
 });
 
@@ -211,14 +211,75 @@ test('Windows et Linux : événement, rappel et note en fichiers ouverts ; courr
   }
 });
 
-test('consigne : adaptée au système, Raccourcis seulement sur macOS', () => {
+test('consigne : adaptée au système, Raccourcis ou actions personnalisées cochés', () => {
   const now = new Date(2026, 11, 15, 10, 0);
   const win = agentInstruction(now, 'fr', ['Facturation'], 'win32');
   assert.match(win, /ordinateur \(Windows\)/);
   assert.match(win, /Documents\/Localia\/Notes/);
-  assert.doesNotMatch(win, /run_shortcut/);
+  assert.match(win, /Actions personnalisées disponibles \(noms exacts\) : « Facturation »/);
+  assert.doesNotMatch(agentInstruction(now, 'fr', [], 'win32'), /run_shortcut/);
   assert.match(agentInstruction(now, 'fr', ['Facturation'], 'darwin'), /run_shortcut/);
   assert.match(agentInstruction(now, 'fr', [], 'linux'), /ordinateur \(Linux\)/);
+});
+
+test('actions personnalisées : copie du script ajouté, lancement après accord, texte en variable', async () => {
+  for (const [platform, ext] of [
+    ['win32', '.ps1'],
+    ['linux', '.sh'],
+  ]) {
+    const home = await tempHome();
+    const scriptsDir = path.join(home, 'actions');
+    const source = path.join(home, `Facture client${ext}`);
+    await fs.writeFile(source, 'echo facture');
+    const calls = [];
+    const agent = createAgent({
+      run: async (cmd, args, options) => {
+        calls.push([cmd, args, options]);
+        return { stdout: `Facture créée pour ${options.env.LOCALIA_INPUT}\n` };
+      },
+      home,
+      platform,
+      scriptsDir,
+    });
+    await assert.rejects(agent.addScript(path.join(home, 'x.exe')), /Choisissez un script/);
+    // Windows : copie d'un script UTF-8 accentué marquée UTF-8 (BOM), Windows-1252 laissé tel quel.
+    if (platform === 'win32') {
+      const accented = path.join(home, `Reçu${ext}`);
+      await fs.writeFile(accented, 'Write-Output "Reçu"');
+      const copy = await fs.readFile((await agent.addScript(accented)).file);
+      assert.deepEqual([...copy.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+      const ansi = path.join(home, `Ancien${ext}`);
+      await fs.writeFile(ansi, Buffer.from([0x23, 0x20, 0xe9])); // « # é » en Windows-1252
+      assert.deepEqual(
+        [...(await fs.readFile((await agent.addScript(ansi)).file))],
+        [0x23, 0x20, 0xe9],
+      );
+    }
+    const added = await agent.addScript(source);
+    assert.equal(added.id, `script:Facture client${ext}`);
+    await fs.writeFile(source, 'echo modifié');
+    assert.equal(await fs.readFile(added.file, 'utf8'), 'echo facture', 'copie figée');
+    assert.equal((await agent.addScript(source)).name, 'Facture client (2)', 'rien d’écrasé');
+    const allowed = (await agent.listShortcuts()).filter((x) => x.id === added.id);
+    const result = await agent.execute(
+      { type: 'run_shortcut', name: 'facture client', input: 'Durand' },
+      { allowed },
+    );
+    assert.equal(result.output, 'Facture créée pour Durand');
+    const [cmd, args, options] = calls.at(-1);
+    assert.equal(cmd, platform === 'win32' ? 'powershell.exe' : 'bash');
+    // Chemin de la copie, pas celui du modèle (Windows : en variable, sortie en UTF-8).
+    if (platform === 'win32') {
+      assert.equal(options.env.LOCALIA_SCRIPT_FILE, added.file);
+      assert.match(args.at(-1), /OutputEncoding.*& \$env:LOCALIA_SCRIPT_FILE$/);
+    } else assert.equal(args.at(-1), added.file);
+    assert.equal(options.cwd, home);
+    await assert.rejects(
+      agent.execute({ type: 'run_shortcut', name: 'Facture client (2)' }, { allowed }),
+      /non autorisée/,
+    );
+    await fs.rm(home, { recursive: true, force: true });
+  }
 });
 
 // Vérifications réelles, seulement sur le système concerné (intégration continue).
@@ -253,5 +314,38 @@ test(
     const apps = await system.listLinuxApps(system.linuxAppDirs(os.homedir()));
     assert.ok(Array.isArray(apps));
     assert.ok(apps.every((a) => a.names.length && a.file.endsWith('.desktop')));
+  },
+);
+
+// Vrai script lancé par Localia : texte reçu dans LOCALIA_INPUT, sortie lue.
+test(
+  'Windows et Linux réels : script personnalisé lancé, texte transmis, sortie lue',
+  { skip: !['win32', 'linux'].includes(process.platform) },
+  async () => {
+    const home = await tempHome();
+    const win = process.platform === 'win32';
+    const source = path.join(home, win ? 'echo.ps1' : 'echo.sh');
+    await fs.writeFile(
+      source,
+      win ? 'Write-Output "Reçu : $env:LOCALIA_INPUT"' : 'echo "Reçu : $LOCALIA_INPUT"',
+    );
+    const agent = createAgent({
+      run: (cmd, args, options) =>
+        new Promise((resolve, reject) =>
+          execFile(cmd, args, options, (error, stdout, stderr) =>
+            error ? reject(Object.assign(error, { stderr })) : resolve({ stdout }),
+          ),
+        ),
+      home,
+      platform: process.platform,
+      scriptsDir: path.join(home, 'actions'),
+    });
+    const added = await agent.addScript(source);
+    const result = await agent.execute(
+      { type: 'run_shortcut', name: 'echo', input: 'client Durand ; rm -rf /' },
+      { allowed: [added] },
+    );
+    assert.equal(result.output, 'Reçu : client Durand ; rm -rf /');
+    await fs.rm(home, { recursive: true, force: true });
   },
 );

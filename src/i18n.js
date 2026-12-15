@@ -1576,6 +1576,11 @@ const EN = {
   'Aucun fichier trouvé.': 'No file found.',
   'Journal des actions': 'Action log',
   'Raccourcis macOS': 'macOS Shortcuts',
+  'Actions personnalisées': 'Custom actions',
+  'Ajoutez vos scripts, puis cochez ceux que Localia peut proposer. Localia garde une copie de chaque script ajouté : modifier l’original ne change pas l’action. Un script peut tout faire : il est toujours lancé après votre clic, jamais tout seul. Le texte de la demande lui est transmis dans la variable LOCALIA_INPUT.':
+    'Add your scripts, then tick those Localia may propose. Localia keeps a copy of each added script: changing the original does not change the action. A script can do anything: it only ever runs after your click, never on its own. The request text is passed to it in the LOCALIA_INPUT variable.',
+  'Ajouter un script…': 'Add a script…',
+  'Aucune action personnalisée : ajoutez un script.': 'No custom action: add a script.',
   'Cochez les Raccourcis que Localia peut proposer. Un raccourci peut tout faire : il est toujours lancé après votre clic, jamais tout seul.':
     'Tick the Shortcuts Localia may propose. A shortcut can do anything: it only ever runs after your click, never on its own.',
   'Aucun raccourci dans l’app Raccourcis. Créez-en un, puis rouvrez cette fenêtre.':

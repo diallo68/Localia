@@ -294,7 +294,68 @@ const linuxVolumeCommands = (level) => [
   ['amixer', ['-q', 'sset', 'Master', `${level}%`]],
 ];
 
+// --- Actions personnalisées (équivalent des Raccourcis) : scripts ajoutés par l'utilisateur ---
+// Localia en garde une copie dans son dossier : le script lancé est celui que l'utilisateur a
+// ajouté et coché, même si l'original change ensuite.
+const SCRIPT_EXTENSIONS = { win32: '.ps1', linux: '.sh' };
+const MAX_SCRIPT_SIZE = 200 * 1024;
+const scriptId = (file) => `script:${path.basename(file)}`;
+async function listScripts(dir, platform) {
+  const extension = SCRIPT_EXTENSIONS[platform];
+  if (!extension) return [];
+  const names = await fsp.readdir(dir).catch(() => []);
+  return names
+    .filter((n) => n.toLowerCase().endsWith(extension) && !n.startsWith('.'))
+    .sort((a, b) => a.localeCompare(b, 'fr'))
+    .map((n) => ({
+      id: scriptId(n),
+      name: n.slice(0, -extension.length),
+      file: path.join(dir, n),
+    }));
+}
+// Windows PowerShell 5.1 lit un script sans BOM en Windows-1252 : un script UTF-8 accentué
+// reçoit donc la marque UTF-8 dans la copie de Localia (le fichier d'origine n'est pas touché).
+const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+function scriptCopy(bytes, platform) {
+  if (platform !== 'win32' || bytes.subarray(0, 3).equals(UTF8_BOM)) return bytes;
+  if (bytes.subarray(0, 2).equals(Buffer.from([0xff, 0xfe]))) return bytes; // UTF-16
+  if (!bytes.some((b) => b > 0x7f)) return bytes; // ASCII seul
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return bytes; // pas de l'UTF-8 (Windows-1252) : laissé tel quel
+  }
+  return Buffer.concat([UTF8_BOM, bytes]);
+}
+async function addScript(dir, source, platform) {
+  const extension = SCRIPT_EXTENSIONS[platform];
+  if (!extension) throw new Error('Actions personnalisées : Windows et Linux seulement.');
+  if (!String(source).toLowerCase().endsWith(extension))
+    throw new Error(`Choisissez un script ${extension}.`);
+  const info = await fsp.stat(source);
+  if (!info.isFile() || info.size > MAX_SCRIPT_SIZE)
+    throw new Error('Script trop volumineux (200 Ko au plus).');
+  await fsp.mkdir(dir, { recursive: true });
+  const base = safeFileName(path.basename(source).slice(0, -extension.length));
+  const target = await freeName(dir, base, extension);
+  await fsp.writeFile(target, scriptCopy(await fsp.readFile(source), platform));
+  if (platform === 'linux') await fsp.chmod(target, 0o700);
+  return { id: scriptId(target), name: path.basename(target, extension), file: target };
+}
+// Commande d'un script : le chemin vient de la liste de Localia, jamais du modèle.
+// Windows : sortie du script en UTF-8 (sinon page de code de la console), chemin en variable.
+const SCRIPT_WINDOWS_RUN =
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8; & $env:LOCALIA_SCRIPT_FILE';
+const scriptCommand = (platform, file) =>
+  platform === 'win32'
+    ? ['powershell.exe', [...POWERSHELL_ARGS, SCRIPT_WINDOWS_RUN], { LOCALIA_SCRIPT_FILE: file }]
+    : ['bash', [file], {}];
+
 module.exports = {
+  SCRIPT_EXTENSIONS,
+  listScripts,
+  addScript,
+  scriptCommand,
   foldText,
   matchApp,
   WINDOWS_APPS_SCRIPT,

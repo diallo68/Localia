@@ -9,6 +9,7 @@ const AGENT_EXAMPLES = [
 ];
 let agentPlan = null; // { request, model, steps: [{ action, risk, state, error, files }] }
 let agentPlanning = false;
+let agentSystem = 'darwin'; // système de « Agir » (darwin, win32, linux)
 
 function fillAgentModels() {
   const select = $('agent-model');
@@ -31,6 +32,7 @@ async function openAgent(request = '') {
     window.localia.agentShortcut(),
     window.localia.agentPlatform(),
   ]);
+  agentSystem = platform;
   const mac = platform === 'darwin';
   $('agent-shortcut-hint').hidden = !shortcut;
   if (shortcut)
@@ -40,8 +42,11 @@ async function openAgent(request = '') {
       .replace('Shift', mac ? '⇧' : isEnglish() ? 'Shift' : 'Maj')
       .replace('Space', isEnglish() ? 'Space' : 'Espace')
       .replaceAll('+', mac ? ' ' : ' + ');
-  // Raccourcis de l'app Raccourcis : macOS seulement.
-  $('agent-shortcuts').hidden = !mac;
+  // macOS : Raccourcis de l'app Raccourcis ; Windows, Linux : actions personnalisées (scripts).
+  $('agent-shortcuts').hidden = !['darwin', 'win32', 'linux'].includes(platform);
+  $('agent-shortcuts-intro-mac').hidden = !mac;
+  $('agent-shortcuts-intro-other').hidden = mac;
+  $('agent-scripts-tools').hidden = mac;
   if (!(await window.localia.agentAvailable()))
     $('agent-status').textContent = tr(
       'Les actions sur l’ordinateur ne sont pas disponibles sur ce système.',
@@ -50,16 +55,17 @@ async function openAgent(request = '') {
   if (!dialog.open) dialog.showModal();
   $('agent-request').focus();
   renderAgentJournal();
-  if (mac) renderAgentShortcuts();
+  renderAgentShortcuts();
 }
 
 // Raccourcis macOS : liste de l'app Raccourcis, cases cochées = proposés au modèle.
 async function renderAgentShortcuts() {
   const { list, error } = await window.localia.agentShortcuts();
   const allowed = list.filter((s) => s.allowed).length;
-  $('agent-shortcuts').querySelector('summary').textContent = `${tr('Raccourcis macOS')} (${
-    isEnglish() ? `${allowed} allowed` : `${allowed} autorisé${allowed > 1 ? 's' : ''}`
-  })`;
+  const mac = agentSystem === 'darwin';
+  $('agent-shortcuts').querySelector('summary').textContent = `${tr(
+    mac ? 'Raccourcis macOS' : 'Actions personnalisées',
+  )} (${isEnglish() ? `${allowed} allowed` : `${allowed} autorisé${allowed > 1 ? 's' : ''}`})`;
   const items = list.map((shortcut) => {
     const li = document.createElement('li');
     const label = document.createElement('label');
@@ -76,6 +82,18 @@ async function renderAgentShortcuts() {
     });
     label.append(box, ` ${shortcut.name}`);
     li.append(label);
+    // Windows, Linux : retirer la copie du script.
+    if (!mac) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'ghost';
+      remove.textContent = tr('Retirer');
+      remove.onclick = guard(async () => {
+        settings = await window.localia.agentScriptRemove(shortcut.id);
+        renderAgentShortcuts();
+      });
+      li.append(remove);
+    }
     return li;
   });
   if (!list.length) {
@@ -83,11 +101,27 @@ async function renderAgentShortcuts() {
     li.className = 'muted';
     li.textContent =
       error ||
-      tr('Aucun raccourci dans l’app Raccourcis. Créez-en un, puis rouvrez cette fenêtre.');
+      tr(
+        mac
+          ? 'Aucun raccourci dans l’app Raccourcis. Créez-en un, puis rouvrez cette fenêtre.'
+          : 'Aucune action personnalisée : ajoutez un script.',
+      );
     items.push(li);
   }
   $('agent-shortcuts-list').replaceChildren(...items);
 }
+
+$('agent-script-add').onclick = guard(async () => {
+  const added = await window.localia.agentScriptAdd();
+  if (!added) return;
+  // Un script ajouté est coché d'office : l'utilisateur vient de le choisir.
+  settings = await window.localia.saveSettings({
+    ...settings,
+    agentShortcuts: [...new Set([...(settings.agentShortcuts || []), added.id])],
+  });
+  renderAgentShortcuts();
+});
+$('agent-scripts-open').onclick = guard(() => window.localia.agentScriptsOpen());
 
 $('agent-examples').replaceChildren(
   ...AGENT_EXAMPLES.map((text) => {
@@ -119,7 +153,7 @@ function agentStepNode(step) {
   icon.dataset.icon = AGENT_ACTIONS[step.action.type].icon;
   const text = document.createElement('span');
   text.className = 'agent-step-text';
-  text.textContent = describeAgentAction(step.action, isEnglish() ? 'en' : 'fr');
+  text.textContent = describeAgentAction(step.action, isEnglish() ? 'en' : 'fr', agentSystem);
   const state = document.createElement('span');
   state.className = 'agent-step-state';
   state.textContent = tr(

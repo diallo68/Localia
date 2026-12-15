@@ -1937,3 +1937,16 @@ body[data-mode='avance'] .privacy {
   align-items: center;
   padding: 2px 0;
 }
+.agent-shortcuts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agent-shortcuts li button.ghost {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-s);
+  text-decoration: underline;
+}

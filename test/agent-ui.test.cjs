@@ -191,7 +191,7 @@ test('Linux : applications, lecture et action par AT-SPI, valeurs hors du code',
 test(
   'Windows réel : Bloc-notes lu et rempli par UI Automation',
   { skip: process.platform !== 'win32' },
-  async () => {
+  async (t) => {
     const { execFile, spawn } = require('node:child_process');
     const system = require('../src/agent-system.cjs');
     const run = (cmd, args, options) =>
@@ -236,6 +236,11 @@ Show $win 0`;
         const { stdout } = await run('powershell.exe', system.encodedPowerShell(raw), {
           env: { ...process.env, LOCALIA_APP: 'notepad' },
         }).catch((e) => ({ stdout: String(e.stderr || e.message) }));
+        // Machine sans bureau interactif (intégration continue de GitHub) : UI Automation n'y
+        // décrit pas les contrôles (aucun pattern). Lecture vérifiée, saisie non vérifiable ici.
+        assert.match(read.window, /Notepad|Bloc-notes/);
+        if (!/Pattern/.test(stdout))
+          return t.skip(`UI Automation incomplète sur cette machine :\n${stdout.slice(0, 500)}`);
         assert.fail(`zone de texte absente : ${JSON.stringify(read)}\n${stdout.slice(0, 3000)}`);
       }
       const { step, error } = parseUiStep(

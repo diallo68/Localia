@@ -97,6 +97,11 @@ const UI_ERRORS = {
   SECURE_FIELD: 'Champ de mot de passe : Localia n’y touche jamais.',
   NOT_CLICKABLE: 'Cet élément ne se clique pas par l’accessibilité : essayez une touche.',
   UNKNOWN_ACTION: 'Action de pilotage inconnue.',
+  NOT_EDITABLE: 'Ce champ ne se remplit pas par l’accessibilité.',
+  ATSPI_MISSING:
+    'Pilotage sous Linux : installez python3-gi et gir1.2-atspi-2.0 (paquets de votre distribution), puis recommencez.',
+  ATSPI_UNAVAILABLE:
+    'Accessibilité du bureau indisponible : activez-la (GNOME : Réglages → Accessibilité), puis recommencez.',
 };
 function uiError(error) {
   const text = String(error?.stderr || error?.message || error);
@@ -434,14 +439,22 @@ function createAgent({
       ...options,
       env: { ...process.env, ...values },
     });
-  const uiSupported = () => isMac() || sys() === 'win32';
-  const UI_UNSUPPORTED = 'Le pilotage des applications est disponible sur macOS et Windows.';
+  // Linux : AT-SPI par un script Python fixe, mode et valeurs en variables d'environnement.
+  const atspi = (mode, values = {}) =>
+    run('python3', ['-c', system.UI_LINUX_SCRIPT], {
+      timeout: 60000,
+      env: { ...process.env, ...values, LOCALIA_MODE: mode },
+    });
+  const uiSupported = () => SYSTEMS.includes(sys());
+  const UI_UNSUPPORTED = 'Le pilotage des applications n’est pas disponible sur ce système.';
   async function uiApps() {
     if (!uiSupported()) return [];
     try {
       const { stdout } = isMac()
         ? await osa(UI_LIST_APPS, [])
-        : await uia(system.UI_WINDOWS_LIST, {});
+        : sys() === 'win32'
+          ? await uia(system.UI_WINDOWS_LIST, {})
+          : await atspi('list');
       return [...new Set(JSON.parse(stdout))].filter((n) => n && !uiBlocked(n)).sort();
     } catch (error) {
       throw new Error(uiError(error));
@@ -450,13 +463,11 @@ function createAgent({
   async function uiRead(app) {
     if (!uiSupported()) throw new Error(UI_UNSUPPORTED);
     if (uiBlocked(app)) throw new Error(`Localia ne pilote pas « ${app} ».`);
+    const values = { LOCALIA_APP: app, LOCALIA_MAX: String(UI_MAX_ELEMENTS) };
     try {
       const { stdout } = isMac()
         ? await osa(UI_READ, [app, String(UI_MAX_ELEMENTS)], { timeout: 60000 })
-        : await uia(system.UI_WINDOWS_READ, {
-            LOCALIA_APP: app,
-            LOCALIA_MAX: String(UI_MAX_ELEMENTS),
-          });
+        : await (sys() === 'win32' ? uia(system.UI_WINDOWS_READ, values) : atspi('read', values));
       return cleanUiRead(stdout);
     } catch (error) {
       throw new Error(uiError(error));
@@ -472,16 +483,17 @@ function createAgent({
         ? [app, 'press', '[]', '', '', step.key]
         : [app, step.action, JSON.stringify(t.path), t.role, t.name, step.text || ''];
     try {
+      const values = {
+        LOCALIA_APP: app,
+        LOCALIA_ACTION: args[1],
+        LOCALIA_PATH: args[2],
+        LOCALIA_ROLE: args[3],
+        LOCALIA_NAME: args[4],
+        LOCALIA_TEXT: args[5],
+      };
       if (isMac()) await osa(UI_ACT, args);
-      else
-        await uia(system.UI_WINDOWS_ACT, {
-          LOCALIA_APP: app,
-          LOCALIA_ACTION: args[1],
-          LOCALIA_PATH: args[2],
-          LOCALIA_ROLE: args[3],
-          LOCALIA_NAME: args[4],
-          LOCALIA_TEXT: args[5],
-        });
+      else if (sys() === 'win32') await uia(system.UI_WINDOWS_ACT, values);
+      else await atspi('act', values);
     } catch (error) {
       throw new Error(uiError(error));
     }

@@ -137,9 +137,54 @@ test('Windows : applications, lecture et action par UI Automation, valeurs hors 
   assert.ok(!act.script.includes('Bonjour'), 'texte jamais inséré dans le script');
   await assert.rejects(agent.uiRead('powershell'), /ne pilote pas/);
   assert.match(agentUiInstruction('fr', 'win32'), /UI Automation de Windows/);
-  const linux = createAgent({ run: async () => ({ stdout: '' }), platform: 'linux', home: '/tmp' });
-  assert.deepEqual(await linux.uiApps(), []);
-  await assert.rejects(linux.uiRead('gedit'), /macOS et Windows/);
+  const other = createAgent({ run: async () => ({ stdout: '' }), platform: 'freebsd', home: '/' });
+  assert.deepEqual(await other.uiApps(), []);
+  await assert.rejects(other.uiRead('gedit'), /pas disponible sur ce système/);
+});
+
+// Linux : AT-SPI par un script Python fixe, valeurs en variables d'environnement.
+test('Linux : applications, lecture et action par AT-SPI, valeurs hors du code', async () => {
+  const calls = [];
+  const agent = createAgent({
+    run: async (cmd, args, options) => {
+      calls.push({ cmd, args, env: options.env });
+      const mode = options.env.LOCALIA_MODE;
+      if (mode === 'list') return { stdout: '["gedit","gnome-terminal-server"]\n' };
+      if (mode === 'read')
+        return {
+          stdout: JSON.stringify({
+            window: 'Sans titre - gedit',
+            elements: [{ path: [1, 1], role: 'AXTextArea', name: '', value: '', enabled: true }],
+          }),
+        };
+      return { stdout: 'ok' };
+    },
+    platform: 'linux',
+    home: '/tmp',
+  });
+  assert.deepEqual(await agent.uiApps(), ['gedit'], 'terminal écarté');
+  const read = await agent.uiRead('gedit');
+  assert.equal(calls.at(-1).cmd, 'python3');
+  assert.equal(calls.at(-1).env.LOCALIA_APP, 'gedit');
+  const { step } = parseUiStep(
+    '```json\n{"action":"type","element":1,"text":"x\'); import os #","reason":"r"}\n```',
+    read,
+  );
+  await agent.uiAct('gedit', step);
+  const act = calls.at(-1);
+  assert.equal(act.env.LOCALIA_MODE, 'act');
+  assert.equal(act.env.LOCALIA_TEXT, "x'); import os #");
+  assert.ok(!act.args[1].includes('import os #'), 'texte jamais inséré dans le script');
+  await assert.rejects(agent.uiRead('gnome-terminal-server'), /ne pilote pas/);
+  const missing = createAgent({
+    run: async () => {
+      throw Object.assign(new Error('Command failed'), { stderr: 'ATSPI_MISSING' });
+    },
+    platform: 'linux',
+    home: '/tmp',
+  });
+  await assert.rejects(missing.uiApps(), /python3-gi/);
+  assert.match(agentUiInstruction('fr', 'linux'), /AT-SPI/);
 });
 
 // Vrai pilotage sous Windows (intégration continue) : Bloc-notes ouvert, lu, texte tapé, relu.
@@ -190,6 +235,70 @@ test(
       );
     } finally {
       await run('taskkill', ['/IM', 'notepad.exe', '/F']).catch(() => {});
+    }
+  },
+);
+
+// Vrai pilotage sous Linux (intégration continue, bus d'accessibilité lancé) : petite fenêtre
+// GTK ouverte, champ rempli, bouton cliqué, résultat relu.
+const GTK_WINDOW = `import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import GLib, Gtk
+GLib.set_prgname('essai-localia')
+GLib.set_application_name('essai-localia')
+w = Gtk.Window(title='Essai Localia')
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+entry = Gtk.Entry()
+button = Gtk.Button(label='Valider')
+label = Gtk.Label(label='Rien')
+button.connect('clicked', lambda b: label.set_text('Reçu : ' + entry.get_text()))
+for widget in (entry, button, label):
+    box.add(widget)
+w.add(box)
+w.connect('destroy', Gtk.main_quit)
+w.show_all()
+Gtk.main()
+`;
+test(
+  'Linux réel : fenêtre GTK lue, remplie et cliquée par AT-SPI',
+  { skip: process.platform !== 'linux' || process.env.LOCALIA_ATSPI_TEST !== '1' },
+  async () => {
+    const { execFile, spawn } = require('node:child_process');
+    const run = (cmd, args, options) =>
+      new Promise((resolve, reject) =>
+        execFile(cmd, args, options, (error, stdout, stderr) =>
+          error ? reject(Object.assign(error, { stderr })) : resolve({ stdout }),
+        ),
+      );
+    const agent = createAgent({ run, platform: 'linux', home: require('node:os').homedir() });
+    const child = spawn('python3', ['-c', GTK_WINDOW], { stdio: 'inherit' });
+    try {
+      let apps = [];
+      for (let i = 0; i < 40 && !apps.includes('essai-localia'); i++) {
+        await new Promise((r) => setTimeout(r, 500));
+        apps = await agent.uiApps();
+      }
+      assert.ok(apps.includes('essai-localia'), `fenêtre absente : ${apps.join(', ')}`);
+      const read = await agent.uiRead('essai-localia');
+      const field = read.elements.findIndex((e) => e.role === 'AXTextField');
+      const button = read.elements.findIndex((e) => e.role === 'AXButton' && e.name === 'Valider');
+      assert.ok(field >= 0 && button >= 0, JSON.stringify(read).slice(0, 800));
+      const typed = parseUiStep(
+        `{"action":"type","element":${field + 1},"text":"Durand (été) ; $(rm)","reason":"r"}`,
+        read,
+      );
+      assert.ok(typed.step, typed.error);
+      await agent.uiAct('essai-localia', typed.step);
+      const click = parseUiStep(`{"action":"click","element":${button + 1},"reason":"r"}`, read);
+      await agent.uiAct('essai-localia', click.step);
+      await new Promise((r) => setTimeout(r, 500));
+      const after = await agent.uiRead('essai-localia');
+      assert.ok(
+        after.elements.some((e) => e.name === 'Reçu : Durand (été) ; $(rm)'),
+        JSON.stringify(after).slice(0, 800),
+      );
+    } finally {
+      child.kill();
     }
   },
 );

@@ -464,7 +464,148 @@ const encodedPowerShell = (script) => [
   Buffer.from(script, 'utf16le').toString('base64'),
 ];
 
+// --- Pilotage d'une application sous Linux (AT-SPI, expérimental) ---
+// Script Python fixe (python3-gi, Atspi), mode et valeurs en variables d'environnement. Mêmes
+// rôles que macOS ; codes d'erreur sur la sortie d'erreur.
+const UI_LINUX_SCRIPT = `import json, os, sys
+def fail(code):
+    sys.stderr.write(code)
+    sys.exit(1)
+try:
+    import gi
+    gi.require_version('Atspi', '2.0')
+    from gi.repository import Atspi
+except Exception:
+    fail('ATSPI_MISSING')
+ROLES = {'push button': 'AXButton', 'toggle button': 'AXCheckBox', 'check box': 'AXCheckBox',
+    'radio button': 'AXRadioButton', 'combo box': 'AXComboBox', 'menu item': 'AXMenuItem',
+    'check menu item': 'AXMenuItem', 'radio menu item': 'AXMenuItem', 'menu': 'AXMenuButton',
+    'link': 'AXLink', 'page tab': 'AXTab', 'list item': 'AXRow', 'tree item': 'AXRow',
+    'table cell': 'AXCell', 'label': 'AXStaticText', 'static': 'AXStaticText',
+    'password text': 'AXSecureTextField', 'entry': 'AXTextField', 'spin button': 'AXTextField',
+    'text': 'AXTextArea', 'slider': 'AXSlider'}
+def state(acc, kind):
+    try:
+        return acc.get_state_set().contains(kind)
+    except Exception:
+        return False
+def role(acc):
+    try:
+        r = ROLES.get(acc.get_role_name())
+    except Exception:
+        return None
+    if r == 'AXTextArea' and state(acc, Atspi.StateType.SINGLE_LINE):
+        r = 'AXTextField'
+    return r
+def name(acc):
+    try:
+        return acc.get_name() or ''
+    except Exception:
+        return ''
+def value(acc):
+    try:
+        t = acc.get_text_iface()
+        if t is not None:
+            return t.get_text(0, -1) or ''
+    except Exception:
+        pass
+    try:
+        v = acc.get_value_iface()
+        if v is not None:
+            return str(v.get_current_value())
+    except Exception:
+        pass
+    return ''
+def children(acc):
+    try:
+        n = acc.get_child_count()
+    except Exception:
+        return []
+    return [acc.get_child_at_index(i) for i in range(n)]
+def apps():
+    try:
+        desktop = Atspi.get_desktop(0)
+    except Exception:
+        fail('ATSPI_UNAVAILABLE')
+    return [a for a in children(desktop) if a is not None and name(a) and children(a)]
+def window():
+    app = next((a for a in apps() if name(a) == os.environ.get('LOCALIA_APP')), None)
+    if app is None:
+        fail('APP_NOT_RUNNING')
+    wins = [w for w in children(app) if w is not None]
+    if not wins:
+        fail('APP_NOT_RUNNING')
+    return next((w for w in wins if state(w, Atspi.StateType.ACTIVE)), wins[0])
+mode = os.environ.get('LOCALIA_MODE')
+if mode == 'list':
+    print(json.dumps(sorted(set(name(a) for a in apps()))))
+elif mode == 'read':
+    limit = int(os.environ.get('LOCALIA_MAX', '150'))
+    out = []
+    def walk(acc, path, depth):
+        if len(out) >= limit or depth > 14:
+            return
+        for i, k in enumerate(children(acc)):
+            if len(out) >= limit:
+                return
+            if k is None:
+                continue
+            p = path + [i + 1]
+            r = role(k)
+            if r and state(k, Atspi.StateType.SHOWING):
+                n = name(k)
+                v = '' if r == 'AXSecureTextField' else value(k)
+                if r != 'AXStaticText' or n or v:
+                    out.append({'path': p, 'role': r, 'name': n, 'desc': '', 'value': v,
+                        'enabled': state(k, Atspi.StateType.ENABLED) or state(k, Atspi.StateType.SENSITIVE)})
+            walk(k, p, depth + 1)
+    w = window()
+    walk(w, [], 0)
+    print(json.dumps({'window': name(w), 'elements': out}))
+elif mode == 'act':
+    action = os.environ.get('LOCALIA_ACTION')
+    w = window()
+    if action == 'press':
+        keys = {'return': 0xff0d, 'tab': 0xff09, 'escape': 0xff1b, 'space': 0x20, 'up': 0xff52,
+            'down': 0xff54, 'left': 0xff51, 'right': 0xff53}
+        key = keys.get(os.environ.get('LOCALIA_TEXT'))
+        if key is None:
+            fail('UNKNOWN_ACTION')
+        Atspi.generate_keyboard_event(key, None, Atspi.KeySynthType.SYM)
+        print('ok')
+        sys.exit(0)
+    el = w
+    for i in json.loads(os.environ.get('LOCALIA_PATH', '[]')):
+        kids = children(el)
+        if i < 1 or i > len(kids) or kids[i - 1] is None:
+            fail('ELEMENT_GONE')
+        el = kids[i - 1]
+    if role(el) != os.environ.get('LOCALIA_ROLE') or name(el) != os.environ.get('LOCALIA_NAME'):
+        fail('ELEMENT_CHANGED')
+    if role(el) == 'AXSecureTextField':
+        fail('SECURE_FIELD')
+    if action == 'click':
+        a = el.get_action_iface()
+        count = a.get_n_actions() if a is not None else 0
+        if not count:
+            fail('NOT_CLICKABLE')
+        names = [a.get_action_name(i) for i in range(count)]
+        pick = next((names.index(x) for x in ('click', 'press', 'activate', 'toggle', 'jump') if x in names), 0)
+        a.do_action(pick)
+    elif action == 'type':
+        e = el.get_editable_text_iface()
+        if e is None:
+            fail('NOT_EDITABLE')
+        e.set_text_contents(os.environ.get('LOCALIA_TEXT', ''))
+    else:
+        fail('UNKNOWN_ACTION')
+    print('ok')
+else:
+    fail('UNKNOWN_ACTION')
+`;
+
 module.exports = {
+  UI_LINUX_SCRIPT,
   UI_WINDOWS_LIST,
   UI_WINDOWS_READ,
   UI_WINDOWS_ACT,

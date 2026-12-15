@@ -2809,8 +2809,8 @@ const uiTrusted = () =>
     ? true
     : process.platform === 'darwin'
       ? systemPreferences.isTrustedAccessibilityClient(false)
-      : // Windows : UI Automation ne demande pas d'autorisation.
-        process.platform === 'win32';
+      : // Windows (UI Automation) et Linux (AT-SPI) ne demandent pas d'autorisation.
+        ['win32', 'linux'].includes(process.platform);
 async function uiEnabled() {
   if (!(await readSettings()).agentUi)
     throw new Error('Pilotage des applications désactivé : activez-le dans la fenêtre Agir.');
@@ -2818,8 +2818,8 @@ async function uiEnabled() {
 handle('agent-ui-status', async () => ({
   enabled: Boolean((await readSettings()).agentUi),
   trusted: uiTrusted(),
-  // Pilotage : macOS et Windows (Linux à venir).
-  available: ['darwin', 'win32'].includes(agentPlatform()),
+  // Pilotage : macOS, Windows et Linux.
+  available: ['darwin', 'win32', 'linux'].includes(agentPlatform()),
 }));
 // Fenêtre système d'autorisation (Accessibilité), après l'explication donnée par Localia.
 handle('agent-ui-request-access', () =>

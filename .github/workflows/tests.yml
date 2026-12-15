@@ -85,6 +85,11 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
           Xvfb :99 -screen 0 1280x1024x24 &
+      # Linux : vrai pilotage par AT-SPI (fenêtre GTK, bus de session et d'accessibilité).
+      - if: runner.os == 'Linux' && (!inputs.systemes || inputs.systemes == 'tous' || inputs.systemes == matrix.family)
+        run: |
+          sudo apt-get install -yq python3-gi gir1.2-atspi-2.0 gir1.2-gtk-3.0 at-spi2-core libatk-adaptor dbus-x11
+          LOCALIA_ATSPI_TEST=1 dbus-run-session -- node --test --test-name-pattern="Linux réel" test/agent-ui.test.cjs
       - if: ${{ !inputs.systemes || inputs.systemes == 'tous' || inputs.systemes == matrix.family }}
         run: npm run test:features
       - if: ${{ !inputs.systemes || inputs.systemes == 'tous' || inputs.systemes == matrix.family }}

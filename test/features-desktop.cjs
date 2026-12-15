@@ -1617,7 +1617,10 @@ const readJson = async (profile, name) => {
       .last()
       .getByRole('button', { name: 'Modifier la question' })
       .click();
-    assert.equal(await page.locator('#prompt').inputValue(), 'Quelle pluie en juillet ?');
+    // La question revient dans la zone de saisie (attente : machines lentes).
+    await page.waitForFunction(
+      () => document.querySelector('#prompt').value === 'Quelle pluie en juillet ?',
+    );
     assert.equal(await page.locator('#messages .message').count(), messagesBefore - 2);
     sent = await requestCount();
     await page.locator('#send').click();

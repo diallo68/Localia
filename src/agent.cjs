@@ -121,7 +121,8 @@ function createAgent({
   exists,
   tmpdir = os.tmpdir(),
 }) {
-  const available = platform === 'darwin';
+  // platform : nom du système, ou fonction (tests : système simulé choisi au moment de l'appel).
+  const isMac = () => (typeof platform === 'function' ? platform() : platform) === 'darwin';
   // Résultats de recherche (Spotlight, par le nom) : dossier de l'utilisateur, hors Bibliothèque
   // et fichiers cachés.
   async function searchFiles(query) {
@@ -161,7 +162,7 @@ function createAgent({
   }
   // Raccourcis de l'app Raccourcis (nom et identifiant), dans l'ordre de l'app.
   async function listShortcuts() {
-    if (!available) return [];
+    if (!isMac()) return [];
     const { stdout } = await run('shortcuts', ['list', '--show-identifiers']);
     return parseShortcutList(stdout);
   }
@@ -198,7 +199,7 @@ function createAgent({
   // Exécute une action (revérifiée ici : l'interface n'est pas crue sur parole).
   // allowed : raccourcis cochés par l'utilisateur ({ name, id }).
   async function execute(raw, { allowed = [] } = {}) {
-    if (!available) throw new Error('Les actions sur l’ordinateur sont disponibles sur macOS.');
+    if (!isMac()) throw new Error('Les actions sur l’ordinateur sont disponibles sur macOS.');
     const checked = checkAgentAction(raw);
     if (checked.error) throw new Error(checked.error);
     const a = checked.action;
@@ -219,7 +220,14 @@ function createAgent({
       throw new Error(explain(error, a));
     }
   }
-  return { available, execute, openFile, listShortcuts };
+  return {
+    get available() {
+      return isMac();
+    },
+    execute,
+    openFile,
+    listShortcuts,
+  };
 }
 
 module.exports = { createAgent, scriptArgs, SCRIPTS };

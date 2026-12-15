@@ -122,29 +122,35 @@ test('exécution : arguments séparés du script, jamais insérés dans le code'
 });
 
 test('recherche et ouverture : dossier de l’utilisateur seulement, hors Bibliothèque et fichiers cachés', async () => {
+  // Chemins construits à la manière du système qui lance les tests (Windows : « D:\\Users\\awa »).
+  const home = path.resolve('/Users/awa');
+  const file = path.join(home, 'Documents', 'facture-nov.pdf');
   const opened = [];
   const agent = createAgent({
     run: async () => ({
       stdout: [
-        '/Users/awa/Documents/facture-nov.pdf',
-        '/Users/awa/Library/Caches/facture.tmp',
-        '/Users/awa/.cache/facture',
+        file,
+        path.join(home, 'Library', 'Caches', 'facture.tmp'),
+        path.join(home, '.cache', 'facture'),
       ].join('\n'),
     }),
     openPath: async (p) => (opened.push(p), ''),
     openExternal: async () => {},
-    home: '/Users/awa',
+    home,
     platform: 'darwin',
   });
   const result = await agent.execute({ type: 'search_files', query: 'facture' });
   assert.deepEqual(
     result.files.map((f) => f.path),
-    ['/Users/awa/Documents/facture-nov.pdf'],
+    [file],
   );
-  await agent.openFile('/Users/awa/Documents/facture-nov.pdf');
-  assert.deepEqual(opened, ['/Users/awa/Documents/facture-nov.pdf']);
-  await assert.rejects(agent.openFile('/etc/passwd'), /hors du dossier/);
-  await assert.rejects(agent.openFile('/Users/awa/Library/Keychains/x'), /hors du dossier/);
+  await agent.openFile(file);
+  assert.deepEqual(opened, [file]);
+  await assert.rejects(agent.openFile(path.resolve('/etc/passwd')), /hors du dossier/);
+  await assert.rejects(
+    agent.openFile(path.join(home, 'Library', 'Keychains', 'x')),
+    /hors du dossier/,
+  );
 });
 
 test('hors macOS : rien n’est exécuté', async () => {

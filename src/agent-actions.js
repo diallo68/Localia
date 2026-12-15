@@ -10,6 +10,7 @@ const AGENT_ACTIONS = {
     fields: { app: 'texte' },
     example: { type: 'open_app', app: 'Calendrier' },
     help: 'ouvrir une application (nom affiché dans le Finder)',
+    helpOther: 'ouvrir une application (nom affiché dans le menu des applications)',
   },
   open_url: {
     risk: 'sur',
@@ -24,6 +25,7 @@ const AGENT_ACTIONS = {
     fields: { query: 'texte' },
     example: { type: 'search_files', query: 'facture novembre' },
     help: 'chercher des fichiers par leur nom (Spotlight), dans le dossier de l’utilisateur',
+    helpOther: 'chercher des fichiers par les mots de leur nom, dans le dossier de l’utilisateur',
   },
   set_volume: {
     risk: 'sur',
@@ -38,6 +40,8 @@ const AGENT_ACTIONS = {
     fields: { title: 'texte', due: 'date?', notes: 'texte?' },
     example: { type: 'create_reminder', title: 'Appeler la banque', due: '2026-12-15 09:00' },
     help: 'créer un rappel (app Rappels), échéance facultative',
+    helpOther:
+      'créer un rappel : événement d’agenda à l’échéance, avec alerte ; « due » obligatoire ; l’utilisateur confirme dans son agenda',
   },
   create_event: {
     risk: 'accord',
@@ -50,6 +54,8 @@ const AGENT_ACTIONS = {
       end: '2026-12-16 15:00',
     },
     help: 'créer un événement dans le Calendrier (fin : une heure après le début si absente)',
+    helpOther:
+      'créer un événement dans l’agenda par défaut, que l’utilisateur confirme (fin : une heure après le début si absente)',
   },
   create_note: {
     risk: 'accord',
@@ -57,6 +63,7 @@ const AGENT_ACTIONS = {
     fields: { title: 'texte', body: 'texte' },
     example: { type: 'create_note', title: 'Idées', body: '…' },
     help: 'créer une note (app Notes)',
+    helpOther: 'créer une note (fichier texte dans Documents/Localia/Notes)',
   },
   draft_mail: {
     risk: 'accord',
@@ -64,6 +71,8 @@ const AGENT_ACTIONS = {
     fields: { to: 'courriel?', subject: 'texte', body: 'texte' },
     example: { type: 'draft_mail', to: 'nom@exemple.fr', subject: '…', body: '…' },
     help: 'préparer un courriel dans Mail : il reste en brouillon, jamais envoyé par Localia',
+    helpOther:
+      'préparer un courriel dans la messagerie par défaut : l’utilisateur le relit et l’envoie lui-même ; corps de 1 800 caractères au plus',
   },
   // Raccourci de l'app Raccourcis : seulement ceux que l'utilisateur a cochés ; toujours après un
   // clic, car un raccourci peut tout faire.
@@ -244,15 +253,20 @@ function findShortcut(name, allowed) {
 }
 
 // shortcuts : noms des raccourcis autorisés (aucun : l'action n'est pas proposée au modèle).
-function agentInstruction(now = new Date(), lang = 'fr', shortcuts = []) {
+// platform : darwin, win32 ou linux (aides adaptées ; Raccourcis seulement sur macOS).
+function agentInstruction(now = new Date(), lang = 'fr', shortcuts = [], platform = 'darwin') {
+  const mac = platform === 'darwin';
   const days = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
   const today = `${days[now.getDay()]} ${now.getFullYear()}-${agentPad(now.getMonth() + 1)}-${agentPad(now.getDate())} ${agentPad(now.getHours())}:${agentPad(now.getMinutes())}`;
   return [
-    'Tu transformes la demande de l’utilisateur en actions sur son Mac, choisies uniquement dans cette liste :',
+    `Tu transformes la demande de l’utilisateur en actions sur son ordinateur (${mac ? 'macOS' : platform === 'win32' ? 'Windows' : 'Linux'}), choisies uniquement dans cette liste :`,
     ...Object.entries(AGENT_ACTIONS)
-      .filter(([type]) => type !== 'run_shortcut' || shortcuts.length)
-      .map(([type, s]) => `- ${type} : ${s.help}. Exemple : ${JSON.stringify(s.example)}`),
-    shortcuts.length
+      .filter(([type]) => type !== 'run_shortcut' || (mac && shortcuts.length))
+      .map(
+        ([type, s]) =>
+          `- ${type} : ${mac ? s.help : s.helpOther || s.help}. Exemple : ${JSON.stringify(s.example)}`,
+      ),
+    mac && shortcuts.length
       ? `Raccourcis disponibles (noms exacts) : ${shortcuts.map((n) => `« ${n} »`).join(', ')}. Propose run_shortcut seulement si la demande correspond clairement à l’un d’eux.`
       : null,
     `Nous sommes le ${today} (heure locale). Les dates s’écrivent AAAA-MM-JJ HH:MM ; « demain », « jeudi prochain » se calculent à partir de cette date.`,

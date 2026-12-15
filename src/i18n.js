@@ -1553,8 +1553,8 @@ const EN = {
   'Demander à Localia d’agir sur l’ordinateur': 'Ask Localia to act on the computer',
   'Agir sur l’ordinateur (rappel, agenda, mail, fichiers)':
     'Act on the computer (reminder, calendar, email, files)',
-  'Dites ce que vous voulez faire sur votre Mac. Localia propose les actions ; tout ce qui crée quelque chose attend votre accord.':
-    'Say what you want to do on your Mac. Localia proposes the actions; anything that creates something waits for your approval.',
+  'Dites ce que vous voulez faire sur votre ordinateur. Localia propose les actions ; tout ce qui crée quelque chose attend votre accord.':
+    'Say what you want to do on your computer. Localia proposes the actions; anything that creates something waits for your approval.',
   'Ex. : rappelle-moi d’appeler la banque demain à 9 h':
     'E.g. remind me to call the bank tomorrow at 9 am',
   'Rappelle-moi d’appeler la banque demain à 9 h': 'Remind me to call the bank tomorrow at 9 am',
@@ -1581,8 +1581,8 @@ const EN = {
   'Aucun raccourci dans l’app Raccourcis. Créez-en un, puis rouvrez cette fenêtre.':
     'No shortcut in the Shortcuts app. Create one, then reopen this window.',
   'Le modèle prépare les actions…': 'The model is preparing the actions…',
-  'Les actions sur l’ordinateur sont disponibles sur macOS seulement.':
-    'Actions on the computer are available on macOS only.',
+  'Les actions sur l’ordinateur ne sont pas disponibles sur ce système.':
+    'Actions on the computer are not available on this system.',
   'Le modèle n’a pas proposé d’actions lisibles. Reformulez la demande ou essayez un autre modèle.':
     'The model did not propose readable actions. Rephrase the request or try another model.',
   'Aucune action proposée : cette demande sort de ce que Localia sait faire sur l’ordinateur.':

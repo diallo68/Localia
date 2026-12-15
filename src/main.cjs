@@ -1838,7 +1838,9 @@ handle('run', async (kind, payload) => {
           ? 'Answer in English, unless the user writes in another language.'
           : null,
         // « Agir » : catalogue des actions et date du moment seulement (agent-actions.js).
-        kind === 'agent' ? agentInstruction(new Date(), appSettings.lang, payload.shortcuts) : null,
+        kind === 'agent'
+          ? agentInstruction(new Date(), appSettings.lang, payload.shortcuts, agentPlatform())
+          : null,
         kind === 'agent' ? null : metier?.instruction,
         kind === 'agent' ? null : localiaProjects,
         modelSettings.system,
@@ -2697,6 +2699,12 @@ const agentRun = (cmd, args, options = {}) =>
   process.env.LOCALIA_TEST_DATA && global.agentRun
     ? global.agentRun(cmd, args)
     : execFileAsync(cmd, args, { timeout: 30000, maxBuffer: 1024 * 1024, ...options });
+// Système de « Agir ». Tests automatiques (commandes simulées) : macOS par défaut, ou le système
+// choisi par global.agentPlatform, quel que soit le système qui lance les tests.
+const agentPlatform = () =>
+  process.env.LOCALIA_TEST_DATA && global.agentRun
+    ? global.agentPlatform || 'darwin'
+    : process.platform;
 const agent = createAgent({
   run: agentRun,
   openPath: (file) =>
@@ -2709,7 +2717,7 @@ const agent = createAgent({
       : shell.openExternal(url),
   home: os.homedir(),
   // Tests automatiques (commandes simulées) : comportement macOS sur tous les systèmes.
-  platform: () => (process.env.LOCALIA_TEST_DATA && global.agentRun ? 'darwin' : process.platform),
+  platform: () => agentPlatform(),
   exists: (file) =>
     process.env.LOCALIA_TEST_DATA && global.agentRun
       ? Promise.resolve(true)
@@ -2748,6 +2756,7 @@ const MAX_AGENT_JOURNAL = 200;
 const readAgentJournal = () =>
   readJson('agent-journal.json', [], 'Journal des actions illisible.').catch(() => []);
 handle('agent-available', () => agent.available);
+handle('agent-platform', () => agentPlatform());
 handle('agent-execute', async (payload) => {
   const started = new Date().toISOString();
   let result;
@@ -3363,12 +3372,18 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => globalShortcut.unregisterAll());
 
-// Raccourci global « Agir » (⌥ Espace, sinon ⌥ ⇧ Espace s'il est déjà pris) : Localia passe au
-// premier plan et ouvre la fenêtre « Agir ». Pas de raccourci pendant les tests automatiques.
+// Raccourci global « Agir » : Localia passe au premier plan et ouvre la fenêtre « Agir ».
+// macOS : ⌥ Espace (sinon ⌥ ⇧ Espace). Windows et Linux : Ctrl Alt Espace (Alt Espace y ouvre le
+// menu de la fenêtre), sinon Ctrl Maj Espace. Sous Linux Wayland, le système peut le refuser :
+// le bouton « Agir » reste disponible. Pas de raccourci pendant les tests automatiques.
 let agentShortcut = null;
 function registerAgentShortcut() {
-  if (process.platform !== 'darwin' || process.env.LOCALIA_TEST_DATA) return;
-  for (const accelerator of ['Alt+Space', 'Alt+Shift+Space']) {
+  if (process.env.LOCALIA_TEST_DATA) return;
+  const candidates =
+    process.platform === 'darwin'
+      ? ['Alt+Space', 'Alt+Shift+Space']
+      : ['Control+Alt+Space', 'Control+Shift+Space'];
+  for (const accelerator of candidates) {
     try {
       if (
         globalShortcut.register(accelerator, () => {

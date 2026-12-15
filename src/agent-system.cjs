@@ -1,0 +1,317 @@
+// « Agir » sous Windows et Linux : équivalents des actions macOS, sans AppleScript.
+// - applications : liste du menu Démarrer (Get-StartApps) ou fichiers .desktop, lancées depuis
+//   cette liste (jamais une commande écrite par le modèle) ;
+// - fichiers : parcours limité du dossier de l'utilisateur ;
+// - rappel, événement : fichier .ics ouvert dans l'agenda par défaut (l'utilisateur confirme) ;
+// - note : fichier Markdown dans Documents/Localia/Notes ;
+// - courriel : lien mailto:, la messagerie s'ouvre avec le message rempli, jamais envoyé ;
+// - volume : script PowerShell fixe (valeur en variable d'environnement) ou wpctl/pactl/amixer.
+const path = require('node:path');
+const fsp = require('node:fs/promises');
+const crypto = require('node:crypto');
+
+const foldText = (text) =>
+  String(text)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+// Application demandée parmi celles du système : nom exact, puis début, puis contenu du nom.
+function matchApp(name, apps) {
+  const wanted = foldText(name);
+  if (!wanted) return null;
+  const named = apps.filter((a) => a.names.length);
+  return (
+    named.find((a) => a.names.some((n) => foldText(n) === wanted)) ||
+    named.find((a) => a.names.some((n) => foldText(n).startsWith(wanted))) ||
+    (wanted.length >= 4
+      ? named.find((a) => a.names.some((n) => foldText(n).includes(wanted)))
+      : null) ||
+    null
+  );
+}
+
+// --- Windows : applications du menu Démarrer (y compris celles du Microsoft Store) ---
+const WINDOWS_APPS_SCRIPT =
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress';
+function parseStartApps(stdout) {
+  let data;
+  try {
+    data = JSON.parse(String(stdout || '').trim() || '[]');
+  } catch {
+    return [];
+  }
+  return (Array.isArray(data) ? data : [data])
+    .filter((a) => a && typeof a.Name === 'string' && typeof a.AppID === 'string')
+    .filter((a) => !/uninstall|désinstall/i.test(a.Name))
+    .map((a) => ({ names: [a.Name], id: a.AppID }));
+}
+
+// --- Linux : fichiers .desktop ---
+// Nom affiché (avec sa version française), masqué ou non, type « Application ».
+function parseDesktopEntry(text) {
+  const entry = { names: [], hidden: false, application: false };
+  let inMain = false;
+  for (const raw of String(text).split('\n')) {
+    const line = raw.trim();
+    if (line.startsWith('[')) {
+      inMain = line === '[Desktop Entry]';
+      continue;
+    }
+    if (!inMain) continue;
+    const m = /^([A-Za-z]+)(?:\[([^\]]+)\])?\s*=\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const [, key, locale, value] = m;
+    if (key === 'Name' && (!locale || /^fr/.test(locale)) && value) entry.names.push(value);
+    if (key === 'Type') entry.application = value === 'Application';
+    if ((key === 'NoDisplay' || key === 'Hidden') && value === 'true') entry.hidden = true;
+  }
+  return entry;
+}
+function linuxAppDirs(home) {
+  const dataDirs = (process.env.XDG_DATA_DIRS || '/usr/local/share:/usr/share')
+    .split(':')
+    .filter(Boolean);
+  return [
+    path.join(home, '.local', 'share', 'applications'),
+    path.join(home, '.local', 'share', 'flatpak', 'exports', 'share', 'applications'),
+    ...dataDirs.map((d) => path.join(d, 'applications')),
+    '/var/lib/flatpak/exports/share/applications',
+    '/var/lib/snapd/desktop/applications',
+  ];
+}
+async function listLinuxApps(dirs) {
+  const apps = [];
+  const seen = new Set();
+  for (const dir of dirs) {
+    const names = await fsp.readdir(dir).catch(() => []);
+    for (const name of names.filter((n) => n.endsWith('.desktop'))) {
+      if (seen.has(name)) continue; // le premier dossier l'emporte (comme le système)
+      seen.add(name);
+      const text = await fsp.readFile(path.join(dir, name), 'utf8').catch(() => '');
+      const entry = parseDesktopEntry(text);
+      if (entry.application && !entry.hidden && entry.names.length)
+        apps.push({
+          names: entry.names,
+          file: path.join(dir, name),
+          id: name.replace(/\.desktop$/, ''),
+        });
+    }
+  }
+  return apps;
+}
+
+// --- Fichiers : parcours limité du dossier de l'utilisateur ---
+// Dossiers jamais parcourus : cachés, données des applications, dépendances.
+const SKIP_DIRS = new Set(['node_modules', 'AppData', 'Library', 'snap', '$Recycle.Bin']);
+async function walkSearch(home, query, { maxVisited = 30000, maxDepth = 7, budgetMs = 4000 } = {}) {
+  const words = foldText(query)
+    .split(/[\s\-_.]+/)
+    .filter((w) => w.length >= 2);
+  if (!words.length) return [];
+  const found = [];
+  const started = Date.now();
+  let visited = 0;
+  const queue = [{ dir: home, depth: 0 }];
+  while (queue.length && visited < maxVisited && Date.now() - started < budgetMs) {
+    const { dir, depth } = queue.shift();
+    const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      visited++;
+      if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (depth < maxDepth) queue.push({ dir: full, depth: depth + 1 });
+      } else if (entry.isFile()) {
+        const name = foldText(entry.name);
+        if (words.every((w) => name.includes(w))) found.push(full);
+      }
+    }
+  }
+  // Les plus récents d'abord.
+  const dated = await Promise.all(
+    found.slice(0, 300).map(async (file) => ({
+      file,
+      time: (await fsp.stat(file).catch(() => null))?.mtimeMs || 0,
+    })),
+  );
+  return dated.sort((a, b) => b.time - a.time).map((d) => d.file);
+}
+
+// --- Agenda : fichier .ics (heure locale « flottante ») ---
+const icsEscape = (text) =>
+  String(text)
+    .replace(/\\/g, '\\\\')
+    .replace(/\n/g, '\\n')
+    .replace(/([,;])/g, '\\$1');
+const icsDate = (text) => text.replace(/[-:]/g, '').replace(' ', 'T') + '00';
+// Lignes de plus de 75 octets repliées, comme le veut le format.
+function icsFold(line) {
+  const out = [];
+  let rest = line;
+  while (Buffer.byteLength(rest) > 75) {
+    let cut = 75;
+    while (Buffer.byteLength(rest.slice(0, cut)) > 75) cut--;
+    out.push(rest.slice(0, cut));
+    rest = ' ' + rest.slice(cut);
+  }
+  out.push(rest);
+  return out.join('\r\n');
+}
+function addMinutes(text, minutes) {
+  const [, y, mo, d, h, mi] = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(text).map(Number);
+  const date = new Date(y, mo - 1, d, h, mi + minutes);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())} ${p(date.getHours())}:${p(date.getMinutes())}`;
+}
+// event : { title, start, end, location?, notes?, alarm? (minutes avant) }, dates AAAA-MM-JJ HH:MM.
+function buildIcs(event, now = new Date()) {
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Localia//Agir//FR',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${crypto.randomUUID()}@localia`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART:${icsDate(event.start)}`,
+    `DTEND:${icsDate(event.end)}`,
+    `SUMMARY:${icsEscape(event.title)}`,
+    event.location ? `LOCATION:${icsEscape(event.location)}` : null,
+    event.notes ? `DESCRIPTION:${icsEscape(event.notes)}` : null,
+    ...(event.alarm != null
+      ? [
+          'BEGIN:VALARM',
+          'ACTION:DISPLAY',
+          `DESCRIPTION:${icsEscape(event.title)}`,
+          `TRIGGER:-PT${event.alarm}M`,
+          'END:VALARM',
+        ]
+      : []),
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+  return lines.filter(Boolean).map(icsFold).join('\r\n') + '\r\n';
+}
+// Rappel sous Windows et Linux : événement de 15 minutes à l'échéance, avec alerte.
+function reminderEvent(a) {
+  if (!a.due)
+    throw new Error(
+      'Sous Windows et Linux, un rappel devient un événement d’agenda : précisez la date et l’heure.',
+    );
+  return { title: a.title, start: a.due, end: addMinutes(a.due, 15), notes: a.notes, alarm: 0 };
+}
+
+// Nom de fichier sûr, à partir d'un titre.
+function safeFileName(title, max = 80) {
+  const clean = String(title)
+    .replace(/[\u0000-\u001f<>:"/\\|?*]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^\.+/, '')
+    .replace(/[. ]+$/, '')
+    .slice(0, max);
+  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(clean) || !clean ? 'Sans titre' : clean;
+}
+// Premier nom libre dans le dossier : « Titre.md », « Titre (2).md »…
+async function freeName(dir, base, extension) {
+  for (let i = 1; i < 1000; i++) {
+    const file = path.join(dir, `${base}${i > 1 ? ` (${i})` : ''}${extension}`);
+    if (!(await fsp.stat(file).catch(() => null))) return file;
+  }
+  throw new Error('Trop de fichiers du même nom.');
+}
+async function documentsDir(home) {
+  const documents = path.join(home, 'Documents');
+  return (await fsp.stat(documents).catch(() => null))?.isDirectory() ? documents : home;
+}
+
+// --- Courriel : lien mailto: (la messagerie par défaut l'ouvre, sans l'envoyer) ---
+// Corps limité : certaines messageries refusent les liens trop longs.
+const MAILTO_BODY_MAX = 1800;
+function mailtoUrl({ to, subject, body }) {
+  const truncated = body.length > MAILTO_BODY_MAX;
+  const text = truncated ? `${body.slice(0, MAILTO_BODY_MAX)}\n[…]` : body;
+  const query = `subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+  return {
+    url: `mailto:${to ? encodeURIComponent(to).replace('%40', '@') : ''}?${query}`,
+    truncated,
+  };
+}
+
+// --- Volume ---
+// Windows : interface audio du système (Core Audio), niveau lu dans LOCALIA_LEVEL (0 à 100).
+const WINDOWS_VOLUME_SCRIPT = `$ErrorActionPreference = 'Stop'
+$code = @'
+using System;
+using System.Runtime.InteropServices;
+[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolume {
+  int f(); int g(); int h(); int i();
+  int SetMasterVolumeLevelScalar(float fLevel, Guid pguidEventContext);
+  int j();
+  int GetMasterVolumeLevelScalar(out float pfLevel);
+  int k(); int l(); int m(); int n();
+  int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, Guid pguidEventContext);
+  int GetMute(out bool pbMute);
+}
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDevice {
+  int Activate(ref Guid id, int clsCtx, int activationParams, out IAudioEndpointVolume aev);
+}
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceEnumerator {
+  int f();
+  int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint);
+}
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorComObject { }
+public class LocaliaVolume {
+  public static void Set(float level) {
+    var enumerator = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator;
+    IMMDevice device = null;
+    Marshal.ThrowExceptionForHR(enumerator.GetDefaultAudioEndpoint(0, 1, out device));
+    IAudioEndpointVolume volume = null;
+    var id = typeof(IAudioEndpointVolume).GUID;
+    Marshal.ThrowExceptionForHR(device.Activate(ref id, 23, 0, out volume));
+    Marshal.ThrowExceptionForHR(volume.SetMasterVolumeLevelScalar(level, Guid.Empty));
+    if (level > 0) Marshal.ThrowExceptionForHR(volume.SetMute(false, Guid.Empty));
+  }
+}
+'@
+Add-Type -TypeDefinition $code
+$level = [int]$env:LOCALIA_LEVEL
+if ($level -lt 0 -or $level -gt 100) { throw 'niveau invalide' }
+[LocaliaVolume]::Set([float]($level / 100))`;
+const POWERSHELL_ARGS = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command'];
+// Linux : PipeWire, puis PulseAudio, puis ALSA.
+const linuxVolumeCommands = (level) => [
+  ['wpctl', ['set-volume', '@DEFAULT_AUDIO_SINK@', `${level}%`]],
+  ['pactl', ['set-sink-volume', '@DEFAULT_SINK@', `${level}%`]],
+  ['amixer', ['-q', 'sset', 'Master', `${level}%`]],
+];
+
+module.exports = {
+  foldText,
+  matchApp,
+  WINDOWS_APPS_SCRIPT,
+  parseStartApps,
+  parseDesktopEntry,
+  linuxAppDirs,
+  listLinuxApps,
+  walkSearch,
+  buildIcs,
+  reminderEvent,
+  addMinutes,
+  safeFileName,
+  freeName,
+  documentsDir,
+  mailtoUrl,
+  MAILTO_BODY_MAX,
+  WINDOWS_VOLUME_SCRIPT,
+  POWERSHELL_ARGS,
+  linuxVolumeCommands,
+};

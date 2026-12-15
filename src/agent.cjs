@@ -12,6 +12,8 @@ const {
   findShortcut,
 } = require('./agent-actions.js');
 const MAX_SHORTCUT_OUTPUT = 4000;
+const system = require('./agent-system.cjs');
+const SYSTEMS = ['darwin', 'win32', 'linux'];
 
 // Date passée en arguments : année, mois, jour, heure, minute (indépendant de la langue du Mac).
 const DATE_SETTER = `
@@ -108,7 +110,7 @@ function explain(error, a) {
   if (a.type === 'run_shortcut' && /non autorisé/.test(text)) return text;
   if (a.type === 'run_shortcut')
     return `Le raccourci « ${a.name} » a échoué : ${text.split('\n')[0].slice(0, 200)}`;
-  if (a.type === 'open_app') return `Application « ${a.app} » introuvable sur ce Mac.`;
+  if (a.type === 'open_app') return `Application « ${a.app} » introuvable sur cet ordinateur.`;
   return text.split('\n')[0].slice(0, 300) || 'Échec de l’action.';
 }
 
@@ -122,13 +124,15 @@ function createAgent({
   tmpdir = os.tmpdir(),
 }) {
   // platform : nom du système, ou fonction (tests : système simulé choisi au moment de l'appel).
-  const isMac = () => (typeof platform === 'function' ? platform() : platform) === 'darwin';
-  // Résultats de recherche (Spotlight, par le nom) : dossier de l'utilisateur, hors Bibliothèque
-  // et fichiers cachés.
+  const sys = () => (typeof platform === 'function' ? platform() : platform);
+  const isMac = () => sys() === 'darwin';
+  // Résultats de recherche : Spotlight (macOS) ou parcours limité (Windows, Linux), dans le
+  // dossier de l'utilisateur, hors Bibliothèque, données d'applications et fichiers cachés.
   async function searchFiles(query) {
-    const { stdout } = await run('mdfind', ['-onlyin', home, '-name', query]);
-    return String(stdout)
-      .split('\n')
+    const paths = isMac()
+      ? String((await run('mdfind', ['-onlyin', home, '-name', query])).stdout).split('\n')
+      : await system.walkSearch(home, query);
+    return paths
       .filter(Boolean)
       .filter(
         (p) =>
@@ -196,14 +200,120 @@ function createAgent({
       await fsp.rm(dir, { recursive: true, force: true });
     }
   }
+  // --- Windows et Linux ---
+  async function otherApps() {
+    if (sys() === 'win32') {
+      const { stdout } = await run('powershell.exe', [
+        ...system.POWERSHELL_ARGS,
+        system.WINDOWS_APPS_SCRIPT,
+      ]);
+      return system.parseStartApps(stdout);
+    }
+    return system.listLinuxApps(system.linuxAppDirs(home));
+  }
+  // Fichier créé par Localia dans Documents/Localia/<dossier>, puis ouvert.
+  async function writeAndOpen(folder, base, extension, content) {
+    const dir = path.join(await system.documentsDir(home), 'Localia', folder);
+    await fsp.mkdir(dir, { recursive: true });
+    const file = await system.freeName(dir, system.safeFileName(base), extension);
+    await fsp.writeFile(file, content, 'utf8');
+    const error = await openPath(file);
+    return { file, error };
+  }
+  async function executeOther(a) {
+    const win = sys() === 'win32';
+    switch (a.type) {
+      case 'open_url':
+        await openExternal(a.url);
+        return { done: true };
+      case 'search_files':
+        return { done: true, files: await searchFiles(a.query) };
+      case 'open_app': {
+        const app = system.matchApp(a.app, await otherApps());
+        if (!app) throw new Error(`Application « ${a.app} » introuvable sur cet ordinateur.`);
+        // Lancée depuis la liste du système : identifiant du menu Démarrer ou fichier .desktop.
+        if (win) await run('explorer.exe', [`shell:AppsFolder\\${app.id}`]);
+        else await run('gio', ['launch', app.file]).catch(() => run('gtk-launch', [app.id]));
+        return { done: true, note: app.names[0] };
+      }
+      case 'set_volume': {
+        if (win) {
+          await run('powershell.exe', [...system.POWERSHELL_ARGS, system.WINDOWS_VOLUME_SCRIPT], {
+            env: { ...process.env, LOCALIA_LEVEL: String(a.level) },
+          });
+          return { done: true };
+        }
+        let last = null;
+        for (const [cmd, args] of system.linuxVolumeCommands(a.level)) {
+          try {
+            await run(cmd, args);
+            return { done: true };
+          } catch (error) {
+            last = error;
+          }
+        }
+        throw new Error(
+          `Volume non réglé : ni wpctl, ni pactl, ni amixer n’ont fonctionné (${String(last?.message || last).split('\n')[0]}).`,
+        );
+      }
+      case 'create_reminder':
+      case 'create_event': {
+        const event =
+          a.type === 'create_reminder'
+            ? system.reminderEvent(a)
+            : { title: a.title, start: a.start, end: a.end, location: a.location };
+        const { file, error } = await writeAndOpen(
+          'Agenda',
+          a.title,
+          '.ics',
+          system.buildIcs(event),
+        );
+        return {
+          done: true,
+          note: error
+            ? `Aucune application d’agenda ne s’est ouverte. Le fichier est ici : ${file}`
+            : 'Ouvert dans votre agenda : confirmez l’ajout dans l’application.',
+        };
+      }
+      case 'create_note': {
+        const { file, error } = await writeAndOpen(
+          'Notes',
+          a.title,
+          '.md',
+          `# ${a.title}\n\n${a.body}\n`,
+        );
+        return {
+          done: true,
+          note: error ? `Note enregistrée : ${file}` : `Note enregistrée et ouverte : ${file}`,
+        };
+      }
+      case 'draft_mail': {
+        const { url, truncated } = system.mailtoUrl(a);
+        await openExternal(url);
+        return {
+          done: true,
+          note: truncated
+            ? 'Message ouvert dans votre messagerie, texte raccourci : complétez-le avant l’envoi.'
+            : 'Message ouvert dans votre messagerie : relisez-le, il n’est pas envoyé.',
+        };
+      }
+      case 'run_shortcut':
+        throw new Error('Les Raccourcis n’existent que sur macOS.');
+      default:
+        throw new Error(`Action « ${a.type} » indisponible sur ce système.`);
+    }
+  }
+
   // Exécute une action (revérifiée ici : l'interface n'est pas crue sur parole).
   // allowed : raccourcis cochés par l'utilisateur ({ name, id }).
   async function execute(raw, { allowed = [] } = {}) {
-    if (!isMac()) throw new Error('Les actions sur l’ordinateur sont disponibles sur macOS.');
+    if (!SYSTEMS.includes(sys()))
+      throw new Error('Les actions sur l’ordinateur ne sont pas disponibles sur ce système.');
     const checked = checkAgentAction(raw);
     if (checked.error) throw new Error(checked.error);
     const a = checked.action;
     try {
+      if (!isMac()) return await executeOther(a);
       if (a.type === 'open_app') {
         await run('open', ['-a', a.app]);
         return { done: true };
@@ -222,7 +332,10 @@ function createAgent({
   }
   return {
     get available() {
-      return isMac();
+      return SYSTEMS.includes(sys());
+    },
+    get system() {
+      return sys();
     },
     execute,
     openFile,

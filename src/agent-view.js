@@ -27,23 +27,30 @@ modelListeners.push(fillAgentModels);
 async function openAgent(request = '') {
   const dialog = $('agent-dialog');
   fillAgentModels();
-  const shortcut = await window.localia.agentShortcut();
+  const [shortcut, platform] = await Promise.all([
+    window.localia.agentShortcut(),
+    window.localia.agentPlatform(),
+  ]);
+  const mac = platform === 'darwin';
   $('agent-shortcut-hint').hidden = !shortcut;
   if (shortcut)
     $('agent-shortcut-hint').textContent = shortcut
-      .replace('Alt', '⌥')
-      .replace('Shift', '⇧')
-      .replace('Space', 'Espace')
-      .replaceAll('+', ' ');
+      .replace('Control', mac ? '⌃' : 'Ctrl')
+      .replace('Alt', mac ? '⌥' : 'Alt')
+      .replace('Shift', mac ? '⇧' : isEnglish() ? 'Shift' : 'Maj')
+      .replace('Space', isEnglish() ? 'Space' : 'Espace')
+      .replaceAll('+', mac ? ' ' : ' + ');
+  // Raccourcis de l'app Raccourcis : macOS seulement.
+  $('agent-shortcuts').hidden = !mac;
   if (!(await window.localia.agentAvailable()))
     $('agent-status').textContent = tr(
-      'Les actions sur l’ordinateur sont disponibles sur macOS seulement.',
+      'Les actions sur l’ordinateur ne sont pas disponibles sur ce système.',
     );
   if (request) $('agent-request').value = request;
   if (!dialog.open) dialog.showModal();
   $('agent-request').focus();
   renderAgentJournal();
-  renderAgentShortcuts();
+  if (mac) renderAgentShortcuts();
 }
 
 // Raccourcis macOS : liste de l'app Raccourcis, cases cochées = proposés au modèle.
@@ -224,6 +231,8 @@ async function runAgentStep(step) {
     step.state = 'fait';
     if (result?.files) step.files = result.files;
     if (result?.output) step.output = result.output + (result.truncated ? '\n…' : '');
+    // Windows, Linux : où est le fichier créé, ce qu'il reste à faire (confirmer, envoyer).
+    if (result?.note) step.output = result.note;
   } catch (error) {
     step.state = 'echec';
     step.error = String(error.message || error).replace(

@@ -75,6 +75,7 @@ contextBridge.exposeInMainWorld('localia', {
   filesReveal: (id) => invoke('files-reveal', id),
   filesApply: (payload) => invoke('files-apply', payload),
   agentAvailable: () => invoke('agent-available'),
+  agentPlatform: () => invoke('agent-platform'),
   agentExecute: (payload) => invoke('agent-execute', payload),
   agentOpenFile: (file) => invoke('agent-open-file', file),
   agentJournal: () => invoke('agent-journal'),

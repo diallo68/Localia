@@ -2315,13 +2315,18 @@ const readJson = async (profile, name) => {
     );
     assert.equal(run[1][1], '3F64A182-1111-2222-3333-444455556666');
     await page.locator('#agent-close').click();
-    // Windows simulé : section Raccourcis masquée, consigne sans Raccourcis et adaptée au système.
+    // Windows simulé : actions personnalisées au lieu des Raccourcis, consigne adaptée au système.
     await app.evaluate(() => {
       global.agentPlatform = 'win32';
       global.chatReply = '```json\n{"summary":"Rien","actions":[]}\n```';
     });
     await page.locator('#agent-tab').click();
-    await page.waitForFunction(() => document.querySelector('#agent-shortcuts').hidden);
+    // Windows : la section propose les actions personnalisées, plus les Raccourcis.
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('#agent-shortcuts-intro-other').hidden &&
+        document.querySelector('#agent-shortcuts-intro-mac').hidden,
+    );
     await page.locator('#agent-request').fill('Ouvre le calendrier');
     await page.locator('#agent-propose').click();
     await page.waitForFunction(() =>
@@ -2330,13 +2335,48 @@ const readJson = async (profile, name) => {
     const winPrompt = (await app.evaluate(() => global.requests.at(-1))).messages[0].content;
     assert.match(winPrompt, /ordinateur \(Windows\)/);
     assert.doesNotMatch(winPrompt, /run_shortcut/);
+    // Actions personnalisées : script ajouté (copié dans le profil), coché d'office, lancé après
+    // un clic par son chemin de copie, sortie affichée.
+    const scriptSource = path.join(profile, 'Facture client.ps1');
+    await fs.writeFile(scriptSource, 'Write-Output "ok"');
+    await app.evaluate((_, file) => {
+      global.agentScriptPick = file;
+      global.chatReply =
+        '```json\n{"summary":"Facture","actions":[{"type":"run_shortcut","name":"Facture client","input":"Durand"}]}\n```';
+    }, scriptSource);
+    await page.evaluate(() => (document.querySelector('#agent-shortcuts').open = true));
+    await page.locator('#agent-script-add').click();
+    await page.waitForFunction(() =>
+      /Actions personnalisées \(1 autorisé\)/.test(
+        document.querySelector('#agent-shortcuts summary').textContent,
+      ),
+    );
+    await page.locator('#agent-request').fill('Fais la facture Durand');
+    await page.locator('#agent-propose').click();
+    await page.waitForSelector('.agent-step[data-type="run_shortcut"] button.primary');
+    assert.match(
+      await page.locator('.agent-step[data-type="run_shortcut"]').textContent(),
+      /Lancer l’action « Facture client » avec « Durand »/,
+    );
+    await page.locator('.agent-step[data-type="run_shortcut"] button.primary').click();
+    await page.waitForSelector('.agent-step[data-type="run_shortcut"].fait');
+    const scriptRun = (await app.evaluate(() => global.agentCalls)).at(-1);
+    assert.equal(scriptRun[0], 'powershell.exe');
+    assert.equal(scriptRun[1].at(-1), path.join(profile, 'actions-perso', 'Facture client.ps1'));
+    await page.locator('#agent-shortcuts-list li button').click();
+    await page.waitForFunction(() =>
+      /\(0 autorisé\)/.test(document.querySelector('#agent-shortcuts summary').textContent),
+    );
     await page.locator('#agent-close').click();
-    await app.evaluate(() => delete global.agentPlatform);
+    await app.evaluate(() => {
+      delete global.agentPlatform;
+      delete global.agentScriptPick;
+    });
     await app.evaluate(() => delete global.chatReply);
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), Agir (plan vérifié, accord, journal, Raccourcis cochés, fenêtre sous Windows), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), Agir (plan vérifié, accord, journal, Raccourcis cochés, fenêtre et actions personnalisées sous Windows), aucune erreur JS.',
     );
   } finally {
     await app?.close();

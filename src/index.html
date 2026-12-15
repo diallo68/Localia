@@ -108,11 +108,21 @@
         </section>
         <details id="agent-shortcuts" class="agent-journal agent-shortcuts">
           <summary>Raccourcis macOS</summary>
-          <p class="muted">
+          <p id="agent-shortcuts-intro-mac" class="muted">
             Cochez les Raccourcis que Localia peut proposer. Un raccourci peut tout faire : il est
             toujours lancé après votre clic, jamais tout seul.
           </p>
+          <p id="agent-shortcuts-intro-other" class="muted" hidden>
+            Ajoutez vos scripts, puis cochez ceux que Localia peut proposer. Localia garde une copie
+            de chaque script ajouté : modifier l’original ne change pas l’action. Un script peut
+            tout faire : il est toujours lancé après votre clic, jamais tout seul. Le texte de la
+            demande lui est transmis dans la variable LOCALIA_INPUT.
+          </p>
           <ul id="agent-shortcuts-list"></ul>
+          <div id="agent-scripts-tools" class="input-row" hidden>
+            <button id="agent-script-add" type="button">Ajouter un script…</button
+            ><button id="agent-scripts-open" type="button">Ouvrir le dossier</button>
+          </div>
         </details>
         <details id="agent-journal" class="agent-journal">
           <summary>Journal des actions</summary>

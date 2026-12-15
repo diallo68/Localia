@@ -94,12 +94,16 @@ function normalizeSettings(raw) {
   }
   settings.online.bibliography = raw.online?.bibliography === true;
   if (raw.lastModel) settings.lastModel = modelName(raw.lastModel);
-  // Raccourcis macOS que « Agir » peut proposer (identifiants), cochés par l'utilisateur.
+  // Raccourcis macOS ou actions personnalisées que « Agir » peut proposer, cochés par l'utilisateur.
   if (Array.isArray(raw.agentShortcuts))
     settings.agentShortcuts = [
       ...new Set(
         raw.agentShortcuts.filter(
-          (id) => typeof id === 'string' && /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(id),
+          (id) =>
+            typeof id === 'string' &&
+            // Raccourci macOS (UUID) ou action personnalisée Windows/Linux (« script:nom.ps1 »).
+            (/^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(id) ||
+              /^script:[^/\\\u0000-\u001f]{1,150}\.(ps1|sh)$/.test(id)),
         ),
       ),
     ].slice(0, 200);

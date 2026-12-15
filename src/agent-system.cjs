@@ -294,7 +294,54 @@ const linuxVolumeCommands = (level) => [
   ['amixer', ['-q', 'sset', 'Master', `${level}%`]],
 ];
 
+// --- Actions personnalisées (équivalent des Raccourcis) : scripts ajoutés par l'utilisateur ---
+// Localia en garde une copie dans son dossier : le script lancé est celui que l'utilisateur a
+// ajouté et coché, même si l'original change ensuite.
+const SCRIPT_EXTENSIONS = { win32: '.ps1', linux: '.sh' };
+const MAX_SCRIPT_SIZE = 200 * 1024;
+const scriptId = (file) => `script:${path.basename(file)}`;
+async function listScripts(dir, platform) {
+  const extension = SCRIPT_EXTENSIONS[platform];
+  if (!extension) return [];
+  const names = await fsp.readdir(dir).catch(() => []);
+  return names
+    .filter((n) => n.toLowerCase().endsWith(extension) && !n.startsWith('.'))
+    .sort((a, b) => a.localeCompare(b, 'fr'))
+    .map((n) => ({
+      id: scriptId(n),
+      name: n.slice(0, -extension.length),
+      file: path.join(dir, n),
+    }));
+}
+async function addScript(dir, source, platform) {
+  const extension = SCRIPT_EXTENSIONS[platform];
+  if (!extension) throw new Error('Actions personnalisées : Windows et Linux seulement.');
+  if (!String(source).toLowerCase().endsWith(extension))
+    throw new Error(`Choisissez un script ${extension}.`);
+  const info = await fsp.stat(source);
+  if (!info.isFile() || info.size > MAX_SCRIPT_SIZE)
+    throw new Error('Script trop volumineux (200 Ko au plus).');
+  await fsp.mkdir(dir, { recursive: true });
+  const base = safeFileName(path.basename(source).slice(0, -extension.length));
+  const target = await freeName(dir, base, extension);
+  await fsp.copyFile(source, target);
+  if (platform === 'linux') await fsp.chmod(target, 0o700);
+  return { id: scriptId(target), name: path.basename(target, extension), file: target };
+}
+// Commande d'un script : le chemin vient de la liste de Localia, jamais du modèle.
+const scriptCommand = (platform, file) =>
+  platform === 'win32'
+    ? [
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file],
+      ]
+    : ['bash', [file]];
+
 module.exports = {
+  SCRIPT_EXTENSIONS,
+  listScripts,
+  addScript,
+  scriptCommand,
   foldText,
   matchApp,
   WINDOWS_APPS_SCRIPT,

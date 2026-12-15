@@ -82,6 +82,8 @@ const AGENT_ACTIONS = {
     fields: { name: 'texte', input: 'texte?' },
     example: { type: 'run_shortcut', name: 'Facturation', input: 'Client Durand' },
     help: 'lancer un Raccourci de l’utilisateur, seulement parmi ceux de la liste « Raccourcis disponibles » ; « input » : texte transmis au raccourci, facultatif',
+    helpOther:
+      'lancer une action personnalisée de l’utilisateur (script qu’il a ajouté), seulement parmi la liste « Actions personnalisées disponibles » ; « input » : texte transmis, facultatif',
   },
 };
 const MAX_AGENT_ACTIONS = 10;
@@ -189,7 +191,7 @@ function parseAgentPlan(text) {
 }
 
 // Phrase affichée pour une action (avant et après exécution).
-function describeAgentAction(a, lang = 'fr') {
+function describeAgentAction(a, lang = 'fr', platform = 'darwin') {
   const en = lang === 'en';
   // « 15/12/2026 à 9 h » ou « 9 h 30 » ; en anglais « 15/12/2026 at 09:00 ».
   const when = (d) => {
@@ -220,10 +222,20 @@ function describeAgentAction(a, lang = 'fr') {
       return en
         ? `Draft the email ${q(a.subject)}${a.to ? ` to ${a.to}` : ''} (draft, not sent)`
         : `Préparer le courriel ${q(a.subject)}${a.to ? ` pour ${a.to}` : ''} (brouillon, non envoyé)`;
-    case 'run_shortcut':
+    case 'run_shortcut': {
+      // macOS : Raccourci ; Windows, Linux : action personnalisée (script).
+      const what =
+        platform === 'darwin'
+          ? en
+            ? 'the shortcut'
+            : 'le raccourci'
+          : en
+            ? 'the action'
+            : 'l’action';
       return en
-        ? `Run the shortcut ${q(a.name)}${a.input ? ` with ${q(a.input.slice(0, 80))}` : ''}`
-        : `Lancer le raccourci ${q(a.name)}${a.input ? ` avec ${q(a.input.slice(0, 80))}` : ''}`;
+        ? `Run ${what} ${q(a.name)}${a.input ? ` with ${q(a.input.slice(0, 80))}` : ''}`
+        : `Lancer ${what} ${q(a.name)}${a.input ? ` avec ${q(a.input.slice(0, 80))}` : ''}`;
+    }
     default:
       return a.type;
   }
@@ -261,13 +273,13 @@ function agentInstruction(now = new Date(), lang = 'fr', shortcuts = [], platfor
   return [
     `Tu transformes la demande de l’utilisateur en actions sur son ordinateur (${mac ? 'macOS' : platform === 'win32' ? 'Windows' : 'Linux'}), choisies uniquement dans cette liste :`,
     ...Object.entries(AGENT_ACTIONS)
-      .filter(([type]) => type !== 'run_shortcut' || (mac && shortcuts.length))
+      .filter(([type]) => type !== 'run_shortcut' || shortcuts.length)
       .map(
         ([type, s]) =>
           `- ${type} : ${mac ? s.help : s.helpOther || s.help}. Exemple : ${JSON.stringify(s.example)}`,
       ),
-    mac && shortcuts.length
-      ? `Raccourcis disponibles (noms exacts) : ${shortcuts.map((n) => `« ${n} »`).join(', ')}. Propose run_shortcut seulement si la demande correspond clairement à l’un d’eux.`
+    shortcuts.length
+      ? `${mac ? 'Raccourcis disponibles' : 'Actions personnalisées disponibles'} (noms exacts) : ${shortcuts.map((n) => `« ${n} »`).join(', ')}. Propose run_shortcut seulement si la demande correspond clairement à l’un d’eux.`
       : null,
     `Nous sommes le ${today} (heure locale). Les dates s’écrivent AAAA-MM-JJ HH:MM ; « demain », « jeudi prochain » se calculent à partir de cette date.`,
     'Réponds par une phrase de résumé, puis un seul bloc ```json de la forme {"summary": "…", "actions": [ … ]}.',

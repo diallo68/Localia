@@ -107,9 +107,9 @@ function explain(error, a) {
     return 'macOS n’a pas autorisé Localia à piloter cette application : Réglages Système → Confidentialité et sécurité → Automatisation → Localia.';
   if (/-1728|can’t get|Can't get|introuvable/i.test(text) && a.type === 'create_event')
     return 'Aucun calendrier modifiable trouvé dans l’app Calendrier.';
-  if (a.type === 'run_shortcut' && /non autorisé/.test(text)) return text;
+  if (a.type === 'run_shortcut' && /non autorisée?/.test(text)) return text;
   if (a.type === 'run_shortcut')
-    return `Le raccourci « ${a.name} » a échoué : ${text.split('\n')[0].slice(0, 200)}`;
+    return `« ${a.name} » a échoué : ${text.split('\n')[0].slice(0, 200)}`;
   if (a.type === 'open_app') return `Application « ${a.app} » introuvable sur cet ordinateur.`;
   return text.split('\n')[0].slice(0, 300) || 'Échec de l’action.';
 }
@@ -122,6 +122,7 @@ function createAgent({
   platform = process.platform,
   exists,
   tmpdir = os.tmpdir(),
+  scriptsDir = null,
 }) {
   // platform : nom du système, ou fonction (tests : système simulé choisi au moment de l'appel).
   const sys = () => (typeof platform === 'function' ? platform() : platform);
@@ -165,8 +166,9 @@ function createAgent({
     if (error) throw new Error(error);
   }
   // Raccourcis de l'app Raccourcis (nom et identifiant), dans l'ordre de l'app.
+  // Sous Windows et Linux : actions personnalisées (scripts ajoutés par l'utilisateur).
   async function listShortcuts() {
-    if (!isMac()) return [];
+    if (!isMac()) return scriptsDir ? system.listScripts(scriptsDir, sys()) : [];
     const { stdout } = await run('shortcuts', ['list', '--show-identifiers']);
     return parseShortcutList(stdout);
   }
@@ -176,8 +178,11 @@ function createAgent({
     const shortcut = findShortcut(a.name, allowed);
     if (!shortcut)
       throw new Error(
-        `Raccourci « ${a.name} » non autorisé : cochez-le dans « Raccourcis macOS » de la fenêtre Agir.`,
+        isMac()
+          ? `Raccourci « ${a.name} » non autorisé : cochez-le dans « Raccourcis macOS » de la fenêtre Agir.`
+          : `Action « ${a.name} » non autorisée : cochez-la dans « Actions personnalisées » de la fenêtre Agir.`,
       );
+    if (!isMac()) return runScript(shortcut, a.input);
     const dir = await fsp.mkdtemp(path.join(tmpdir, 'localia-raccourci-'));
     try {
       const args = ['run', shortcut.id];
@@ -200,6 +205,27 @@ function createAgent({
       await fsp.rm(dir, { recursive: true, force: true });
     }
   }
+  // Script coché : texte d'entrée en variable d'environnement (LOCALIA_INPUT), sortie lue.
+  async function runScript(script, input) {
+    const [cmd, args] = system.scriptCommand(sys(), script.file);
+    const { stdout } = await run(cmd, args, {
+      timeout: 120000,
+      cwd: home,
+      env: { ...process.env, LOCALIA_INPUT: input || '' },
+    });
+    const text = String(stdout || '').trim();
+    return {
+      done: true,
+      shortcut: script.name,
+      output: text.slice(0, MAX_SHORTCUT_OUTPUT),
+      truncated: text.length > MAX_SHORTCUT_OUTPUT,
+    };
+  }
+  async function addScript(source) {
+    if (!scriptsDir) throw new Error('Dossier des actions personnalisées indisponible.');
+    return system.addScript(scriptsDir, source, sys());
+  }
+
   // --- Windows et Linux ---
   async function otherApps() {
     if (sys() === 'win32') {
@@ -220,7 +246,7 @@ function createAgent({
     const error = await openPath(file);
     return { file, error };
   }
-  async function executeOther(a) {
+  async function executeOther(a, allowed) {
     const win = sys() === 'win32';
     switch (a.type) {
       case 'open_url':
@@ -298,7 +324,7 @@ function createAgent({
         };
       }
       case 'run_shortcut':
-        throw new Error('Les Raccourcis n’existent que sur macOS.');
+        return runShortcut(a, allowed);
       default:
         throw new Error(`Action « ${a.type} » indisponible sur ce système.`);
     }
@@ -313,7 +339,7 @@ function createAgent({
     if (checked.error) throw new Error(checked.error);
     const a = checked.action;
     try {
-      if (!isMac()) return await executeOther(a);
+      if (!isMac()) return await executeOther(a, allowed);
       if (a.type === 'open_app') {
         await run('open', ['-a', a.app]);
         return { done: true };
@@ -340,6 +366,7 @@ function createAgent({
     execute,
     openFile,
     listShortcuts,
+    addScript,
   };
 }
 

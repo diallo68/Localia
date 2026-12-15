@@ -95,6 +95,8 @@ const UI_ERRORS = {
   ELEMENT_CHANGED:
     'La fenêtre a changé depuis la lecture : rien n’a été fait, relecture nécessaire.',
   SECURE_FIELD: 'Champ de mot de passe : Localia n’y touche jamais.',
+  NOT_CLICKABLE: 'Cet élément ne se clique pas par l’accessibilité : essayez une touche.',
+  UNKNOWN_ACTION: 'Action de pilotage inconnue.',
 };
 function uiError(error) {
   const text = String(error?.stderr || error?.message || error);
@@ -425,20 +427,36 @@ function createAgent({
   // --- Étape 3 : pilotage d'une application ---
   const osa = (script, args, options) =>
     run('osascript', ['-l', 'JavaScript', '-e', script, ...args], options);
+  // Windows : UI Automation par PowerShell, valeurs en variables d'environnement.
+  const uia = (script, values, options = {}) =>
+    run('powershell.exe', system.encodedPowerShell(script), {
+      timeout: 60000,
+      ...options,
+      env: { ...process.env, ...values },
+    });
+  const uiSupported = () => isMac() || sys() === 'win32';
+  const UI_UNSUPPORTED = 'Le pilotage des applications est disponible sur macOS et Windows.';
   async function uiApps() {
-    if (!isMac()) return [];
+    if (!uiSupported()) return [];
     try {
-      const { stdout } = await osa(UI_LIST_APPS, []);
+      const { stdout } = isMac()
+        ? await osa(UI_LIST_APPS, [])
+        : await uia(system.UI_WINDOWS_LIST, {});
       return [...new Set(JSON.parse(stdout))].filter((n) => n && !uiBlocked(n)).sort();
     } catch (error) {
       throw new Error(uiError(error));
     }
   }
   async function uiRead(app) {
-    if (!isMac()) throw new Error('Le pilotage des applications est disponible sur macOS.');
+    if (!uiSupported()) throw new Error(UI_UNSUPPORTED);
     if (uiBlocked(app)) throw new Error(`Localia ne pilote pas « ${app} ».`);
     try {
-      const { stdout } = await osa(UI_READ, [app, String(UI_MAX_ELEMENTS)], { timeout: 60000 });
+      const { stdout } = isMac()
+        ? await osa(UI_READ, [app, String(UI_MAX_ELEMENTS)], { timeout: 60000 })
+        : await uia(system.UI_WINDOWS_READ, {
+            LOCALIA_APP: app,
+            LOCALIA_MAX: String(UI_MAX_ELEMENTS),
+          });
       return cleanUiRead(stdout);
     } catch (error) {
       throw new Error(uiError(error));
@@ -446,7 +464,7 @@ function createAgent({
   }
   // step : étape vérifiée par parseUiStep (élément pris dans la dernière lecture).
   async function uiAct(app, step) {
-    if (!isMac()) throw new Error('Le pilotage des applications est disponible sur macOS.');
+    if (!uiSupported()) throw new Error(UI_UNSUPPORTED);
     if (uiBlocked(app)) throw new Error(`Localia ne pilote pas « ${app} ».`);
     const t = step.target;
     const args =
@@ -454,7 +472,16 @@ function createAgent({
         ? [app, 'press', '[]', '', '', step.key]
         : [app, step.action, JSON.stringify(t.path), t.role, t.name, step.text || ''];
     try {
-      await osa(UI_ACT, args);
+      if (isMac()) await osa(UI_ACT, args);
+      else
+        await uia(system.UI_WINDOWS_ACT, {
+          LOCALIA_APP: app,
+          LOCALIA_ACTION: args[1],
+          LOCALIA_PATH: args[2],
+          LOCALIA_ROLE: args[3],
+          LOCALIA_NAME: args[4],
+          LOCALIA_TEXT: args[5],
+        });
     } catch (error) {
       throw new Error(uiError(error));
     }

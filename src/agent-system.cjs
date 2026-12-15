@@ -351,7 +351,124 @@ const scriptCommand = (platform, file) =>
     ? ['powershell.exe', [...POWERSHELL_ARGS, SCRIPT_WINDOWS_RUN], { LOCALIA_SCRIPT_FILE: file }]
     : ['bash', [file], {}];
 
+// --- Pilotage d'une application sous Windows (UI Automation, expérimental) ---
+// Scripts fixes, envoyés encodés (-EncodedCommand) : aucune valeur n'est insérée dans le code,
+// tout passe par des variables d'environnement LOCALIA_*. Les rôles de UI Automation sont
+// traduits dans ceux de macOS (AXButton…) : le reste de Localia ne voit qu'un seul vocabulaire.
+const UI_WINDOWS_PRELUDE = `$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$roles = @{ Button = 'AXButton'; Edit = 'AXTextField'; Document = 'AXTextArea'; ComboBox = 'AXComboBox';
+  CheckBox = 'AXCheckBox'; RadioButton = 'AXRadioButton'; SplitButton = 'AXMenuButton';
+  MenuItem = 'AXMenuItem'; Hyperlink = 'AXLink'; TabItem = 'AXTab'; ListItem = 'AXRow';
+  TreeItem = 'AXRow'; DataItem = 'AXCell'; Text = 'AXStaticText'; Slider = 'AXSlider' }
+$walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+function Get-Role($el) {
+  $c = $el.Current
+  if ($c.IsPassword) { return 'AXSecureTextField' }
+  return $roles[($c.ControlType.ProgrammaticName -replace '^ControlType\\.', '')]
+}
+function Get-Window {
+  $p = Get-Process | Where-Object { $_.ProcessName -eq $env:LOCALIA_APP -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+  if ($null -eq $p) { throw 'APP_NOT_RUNNING' }
+  return [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+}
+`;
+// Applications ouvertes avec une fenêtre (nom du processus).
+const UI_WINDOWS_LIST = `${UI_WINDOWS_PRELUDE}
+$names = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } | ForEach-Object { $_.ProcessName } | Sort-Object -Unique)
+ConvertTo-Json -InputObject $names -Compress`;
+// Éléments de la fenêtre principale : rôle, nom, aide, valeur (jamais celle d'un mot de passe),
+// chemin d'indices depuis la fenêtre.
+const UI_WINDOWS_READ = `${UI_WINDOWS_PRELUDE}
+$max = [int]$env:LOCALIA_MAX
+$out = New-Object System.Collections.ArrayList
+function Read-Children($el, $path, $depth) {
+  if ($out.Count -ge $max -or $depth -gt 9) { return }
+  $i = 0
+  $k = $walker.GetFirstChild($el)
+  while ($null -ne $k -and $out.Count -lt $max) {
+    $i++
+    $p = @($path) + $i
+    $role = Get-Role $k
+    if ($role) {
+      $name = [string]$k.Current.Name
+      $value = ''
+      $vp = $null
+      if ($role -ne 'AXSecureTextField' -and $k.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { $value = [string]$vp.Current.Value }
+      if ($role -ne 'AXStaticText' -or $name -or $value) {
+        [void]$out.Add([ordered]@{ path = $p; role = $role; name = $name; desc = [string]$k.Current.HelpText; value = $value; enabled = [bool]$k.Current.IsEnabled })
+      }
+    }
+    Read-Children $k $p ($depth + 1)
+    $k = $walker.GetNextSibling($k)
+  }
+}
+$win = Get-Window
+Read-Children $win @() 0
+ConvertTo-Json -InputObject ([ordered]@{ window = [string]$win.Current.Name; elements = $out }) -Depth 6 -Compress`;
+// Action : l'élément est retrouvé par son chemin et doit avoir encore le même rôle et le même
+// nom, sinon rien n'est fait.
+const UI_WINDOWS_ACT = `${UI_WINDOWS_PRELUDE}
+Add-Type -AssemblyName System.Windows.Forms
+$win = Get-Window
+try { $win.SetFocus() } catch {}
+Start-Sleep -Milliseconds 200
+if ($env:LOCALIA_ACTION -eq 'press') {
+  $keys = @{ return = '{ENTER}'; tab = '{TAB}'; escape = '{ESC}'; space = ' '; up = '{UP}'; down = '{DOWN}'; left = '{LEFT}'; right = '{RIGHT}' }
+  if (-not $keys.ContainsKey($env:LOCALIA_TEXT)) { throw 'UNKNOWN_ACTION' }
+  [System.Windows.Forms.SendKeys]::SendWait($keys[$env:LOCALIA_TEXT])
+  'ok'
+  return
+}
+$el = $win
+foreach ($i in @(ConvertFrom-Json $env:LOCALIA_PATH)) {
+  $k = $walker.GetFirstChild($el)
+  for ($j = 1; $j -lt $i -and $null -ne $k; $j++) { $k = $walker.GetNextSibling($k) }
+  if ($null -eq $k) { throw 'ELEMENT_GONE' }
+  $el = $k
+}
+if ((Get-Role $el) -cne $env:LOCALIA_ROLE -or [string]$el.Current.Name -cne $env:LOCALIA_NAME) { throw 'ELEMENT_CHANGED' }
+if ($el.Current.IsPassword) { throw 'SECURE_FIELD' }
+$p = $null
+if ($env:LOCALIA_ACTION -eq 'click') {
+  if ($el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke() }
+  elseif ($el.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $p.Toggle() }
+  elseif ($el.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $p.Select() }
+  elseif ($el.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) { $p.Expand() }
+  else { throw 'NOT_CLICKABLE' }
+  'ok'
+  return
+}
+if ($env:LOCALIA_ACTION -eq 'type') {
+  if ($el.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$p) -and -not $p.Current.IsReadOnly) {
+    $p.SetValue($env:LOCALIA_TEXT)
+  } else {
+    # Sans ValuePattern : focus, tout sélectionner, frappe du texte (caractères spéciaux protégés).
+    $el.SetFocus()
+    $text = [regex]::Replace($env:LOCALIA_TEXT, '[+^%~(){}\\[\\]]', '{$0}') -replace '\\r?\\n', '{ENTER}'
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait($text)
+  }
+  'ok'
+  return
+}
+throw 'UNKNOWN_ACTION'`;
+// Arguments de powershell.exe pour un script encodé (UTF-16LE en base64).
+const encodedPowerShell = (script) => [
+  '-NoProfile',
+  '-NonInteractive',
+  '-ExecutionPolicy',
+  'Bypass',
+  '-EncodedCommand',
+  Buffer.from(script, 'utf16le').toString('base64'),
+];
+
 module.exports = {
+  UI_WINDOWS_LIST,
+  UI_WINDOWS_READ,
+  UI_WINDOWS_ACT,
+  encodedPowerShell,
   SCRIPT_EXTENSIONS,
   listScripts,
   addScript,

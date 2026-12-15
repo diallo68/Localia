@@ -1843,7 +1843,7 @@ handle('run', async (kind, payload) => {
         kind === 'agent'
           ? agentInstruction(new Date(), appSettings.lang, payload.shortcuts, agentPlatform())
           : null,
-        kind === 'agentui' ? agentUi.agentUiInstruction(appSettings.lang) : null,
+        kind === 'agentui' ? agentUi.agentUiInstruction(appSettings.lang, agentPlatform()) : null,
         kind === 'agent' || kind === 'agentui' ? null : metier?.instruction,
         kind === 'agent' || kind === 'agentui' ? null : localiaProjects,
         modelSettings.system,
@@ -2807,7 +2807,10 @@ let uiSession = null; // { id, app, goal, read, history, pending, model }
 const uiTrusted = () =>
   process.env.LOCALIA_TEST_DATA && global.agentRun
     ? true
-    : process.platform === 'darwin' && systemPreferences.isTrustedAccessibilityClient(false);
+    : process.platform === 'darwin'
+      ? systemPreferences.isTrustedAccessibilityClient(false)
+      : // Windows : UI Automation ne demande pas d'autorisation.
+        process.platform === 'win32';
 async function uiEnabled() {
   if (!(await readSettings()).agentUi)
     throw new Error('Pilotage des applications désactivé : activez-le dans la fenêtre Agir.');
@@ -2815,8 +2818,8 @@ async function uiEnabled() {
 handle('agent-ui-status', async () => ({
   enabled: Boolean((await readSettings()).agentUi),
   trusted: uiTrusted(),
-  // Pilotage : macOS pour l'instant (Windows et Linux à venir).
-  available: agentPlatform() === 'darwin',
+  // Pilotage : macOS et Windows (Linux à venir).
+  available: ['darwin', 'win32'].includes(agentPlatform()),
 }));
 // Fenêtre système d'autorisation (Accessibilité), après l'explication donnée par Localia.
 handle('agent-ui-request-access', () =>

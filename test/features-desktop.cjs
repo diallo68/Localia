@@ -2398,7 +2398,9 @@ const readJson = async (profile, name) => {
     await page.waitForFunction(
       () =>
         !document.querySelector('#agent-shortcuts-intro-other').hidden &&
-        document.querySelector('#agent-shortcuts-intro-mac').hidden,
+        document.querySelector('#agent-shortcuts-intro-mac').hidden &&
+        // Pilotage des applications proposé aussi sous Windows (UI Automation).
+        !document.querySelector('#agent-ui').hidden,
     );
     await page.locator('#agent-request').fill('Ouvre le calendrier');
     await page.locator('#agent-propose').click();

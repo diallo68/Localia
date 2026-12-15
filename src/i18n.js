@@ -1582,8 +1582,8 @@ const EN = {
   'Ajouter un script…': 'Add a script…',
   'Aucune action personnalisée : ajoutez un script.': 'No custom action: add a script.',
   'Piloter une application (expérimental)': 'Control an app (experimental)',
-  'Localia lit les boutons et les champs d’une fenêtre et propose une action à la fois, avec l’objectif écrit ci-dessus ; vous validez chaque étape. Échap arrête tout. Le Terminal, les mots de passe et les Réglages Système ne sont jamais pilotés.':
-    'Localia reads the buttons and fields of a window and proposes one action at a time, using the goal written above; you approve each step. Esc stops everything. Terminal, passwords and System Settings are never controlled.',
+  'Localia lit les boutons et les champs d’une fenêtre et propose une action à la fois, avec l’objectif écrit ci-dessus ; vous validez chaque étape. Échap arrête tout. Les terminaux, les mots de passe et les réglages du système ne sont jamais pilotés.':
+    'Localia reads the buttons and fields of a window and proposes one action at a time, using the goal written above; you approve each step. Esc stops everything. Terminals, passwords and system settings are never controlled.',
   'Activer le pilotage des applications': 'Turn on app control',
   'macOS doit autoriser Localia dans Accessibilité pour lire les fenêtres et cliquer à votre place. La fenêtre du système va s’ouvrir : activez Localia, puis revenez ici.':
     'macOS must allow Localia in Accessibility to read windows and click for you. The system window will open: turn Localia on, then come back here.',

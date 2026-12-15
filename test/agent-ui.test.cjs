@@ -93,3 +93,103 @@ test('exécution : arguments séparés du script, applications bloquées refusé
   await assert.rejects(agent.uiRead('Terminal'), /ne pilote pas/);
   await assert.rejects(agent.uiAct('Réglages Système', step), /ne pilote pas/);
 });
+
+// Windows : UI Automation par PowerShell encodé, valeurs en variables d'environnement.
+const decode = (args) => Buffer.from(args.at(-1), 'base64').toString('utf16le');
+test('Windows : applications, lecture et action par UI Automation, valeurs hors du code', async () => {
+  const calls = [];
+  const agent = createAgent({
+    run: async (cmd, args, options) => {
+      calls.push({ cmd, args, env: options.env, script: decode(args) });
+      const script = decode(args);
+      if (script.includes('Sort-Object -Unique'))
+        return { stdout: '["notepad","powershell","WindowsTerminal"]' };
+      if (script.includes('Read-Children'))
+        return {
+          stdout: JSON.stringify({
+            window: 'Sans titre - Bloc-notes',
+            elements: [
+              { path: [1], role: 'AXTextArea', name: 'Éditeur', value: '', enabled: true },
+            ],
+          }),
+        };
+      return { stdout: 'ok' };
+    },
+    platform: 'win32',
+    home: '/tmp',
+  });
+  assert.deepEqual(await agent.uiApps(), ['notepad'], 'terminaux écartés');
+  const read = await agent.uiRead('notepad');
+  assert.equal(read.window, 'Sans titre - Bloc-notes');
+  assert.equal(calls.at(-1).cmd, 'powershell.exe');
+  assert.equal(calls.at(-1).args.at(-2), '-EncodedCommand');
+  assert.equal(calls.at(-1).env.LOCALIA_APP, 'notepad');
+  const { step } = parseUiStep(
+    '```json\n{"action":"type","element":1,"text":"Bonjour $(rm) \'x\'","reason":"r"}\n```',
+    read,
+  );
+  await agent.uiAct('notepad', step);
+  const act = calls.at(-1);
+  assert.equal(act.env.LOCALIA_ACTION, 'type');
+  assert.equal(act.env.LOCALIA_PATH, '[1]');
+  assert.equal(act.env.LOCALIA_ROLE, 'AXTextArea');
+  assert.equal(act.env.LOCALIA_TEXT, "Bonjour $(rm) 'x'");
+  assert.ok(!act.script.includes('Bonjour'), 'texte jamais inséré dans le script');
+  await assert.rejects(agent.uiRead('powershell'), /ne pilote pas/);
+  assert.match(agentUiInstruction('fr', 'win32'), /UI Automation de Windows/);
+  const linux = createAgent({ run: async () => ({ stdout: '' }), platform: 'linux', home: '/tmp' });
+  assert.deepEqual(await linux.uiApps(), []);
+  await assert.rejects(linux.uiRead('gedit'), /macOS et Windows/);
+});
+
+// Vrai pilotage sous Windows (intégration continue) : Bloc-notes ouvert, lu, texte tapé, relu.
+test(
+  'Windows réel : Bloc-notes lu et rempli par UI Automation',
+  { skip: process.platform !== 'win32' },
+  async () => {
+    const { execFile, spawn } = require('node:child_process');
+    const system = require('../src/agent-system.cjs');
+    const run = (cmd, args, options) =>
+      new Promise((resolve, reject) =>
+        execFile(cmd, args, options, (error, stdout, stderr) =>
+          error ? reject(Object.assign(error, { stderr })) : resolve({ stdout }),
+        ),
+      );
+    // Scripts syntaxiquement valides.
+    const parse =
+      '$errors = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($env:LOCALIA_SCRIPT, [ref]$null, [ref]$errors); $errors.Count';
+    for (const script of [system.UI_WINDOWS_LIST, system.UI_WINDOWS_READ, system.UI_WINDOWS_ACT]) {
+      const { stdout } = await run('powershell.exe', system.encodedPowerShell(parse), {
+        env: { ...process.env, LOCALIA_SCRIPT: script },
+      });
+      assert.equal(stdout.trim(), '0');
+    }
+    const agent = createAgent({ run, platform: 'win32', home: require('node:os').homedir() });
+    spawn('notepad.exe', [], { detached: true, stdio: 'ignore' }).unref();
+    try {
+      let apps = [];
+      for (let i = 0; i < 40 && !apps.includes('notepad'); i++) {
+        await new Promise((r) => setTimeout(r, 500));
+        apps = await agent.uiApps();
+      }
+      assert.ok(apps.includes('notepad'), `Bloc-notes absent : ${apps.join(', ')}`);
+      const read = await agent.uiRead('notepad');
+      const index = read.elements.findIndex((e) => /AXTextArea|AXTextField/.test(e.role));
+      assert.ok(index >= 0, `zone de texte absente : ${JSON.stringify(read).slice(0, 500)}`);
+      const { step, error } = parseUiStep(
+        `\`\`\`json\n{"action":"type","element":${index + 1},"text":"Bonjour (Localia) 100%","reason":"essai"}\n\`\`\``,
+        read,
+      );
+      assert.ok(step, error);
+      await agent.uiAct('notepad', step);
+      await new Promise((r) => setTimeout(r, 500));
+      const after = await agent.uiRead('notepad');
+      assert.ok(
+        after.elements.some((e) => e.value.includes('Bonjour (Localia) 100%')),
+        `texte absent : ${JSON.stringify(after).slice(0, 500)}`,
+      );
+    } finally {
+      await run('taskkill', ['/IM', 'notepad.exe', '/F']).catch(() => {});
+    }
+  },
+);

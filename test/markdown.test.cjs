@@ -76,5 +76,7 @@ test('formules : portée des exposants et caractères échappés conservés', ()
 test('beaucoup de « \\( » sans fermeture : rendu rapide', () => {
   const start = performance.now();
   render('\\('.repeat(20000));
-  assert.ok(performance.now() - start < 2000);
+  // Garde-fou contre un rendu catastrophique (minutes), pas une mesure fine : les machines
+  // d'intégration continue sont parfois lentes (2,4 s observées sur macOS Intel).
+  assert.ok(performance.now() - start < 5000);
 });

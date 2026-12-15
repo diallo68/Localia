@@ -153,10 +153,14 @@ test('recherche et ouverture : dossier de l’utilisateur seulement, hors Biblio
   );
 });
 
-test('hors macOS : rien n’est exécuté', async () => {
-  const agent = createAgent({ run: async () => assert.fail(), home: '/home/a', platform: 'linux' });
+test('système non pris en charge : rien n’est exécuté', async () => {
+  const agent = createAgent({
+    run: async () => assert.fail(),
+    home: '/home/a',
+    platform: 'freebsd',
+  });
   assert.equal(agent.available, false);
-  await assert.rejects(agent.execute({ type: 'open_app', app: 'X' }), /macOS/);
+  await assert.rejects(agent.execute({ type: 'open_app', app: 'X' }), /pas disponibles/);
 });
 
 const ID1 = '3F64A182-1111-2222-3333-444455556666';

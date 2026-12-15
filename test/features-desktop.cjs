@@ -1617,7 +1617,10 @@ const readJson = async (profile, name) => {
       .last()
       .getByRole('button', { name: 'Modifier la question' })
       .click();
-    assert.equal(await page.locator('#prompt').inputValue(), 'Quelle pluie en juillet ?');
+    // La question revient dans la zone de saisie (attente : machines lentes).
+    await page.waitForFunction(
+      () => document.querySelector('#prompt').value === 'Quelle pluie en juillet ?',
+    );
     assert.equal(await page.locator('#messages .message').count(), messagesBefore - 2);
     sent = await requestCount();
     await page.locator('#send').click();
@@ -2312,11 +2315,28 @@ const readJson = async (profile, name) => {
     );
     assert.equal(run[1][1], '3F64A182-1111-2222-3333-444455556666');
     await page.locator('#agent-close').click();
+    // Windows simulé : section Raccourcis masquée, consigne sans Raccourcis et adaptée au système.
+    await app.evaluate(() => {
+      global.agentPlatform = 'win32';
+      global.chatReply = '```json\n{"summary":"Rien","actions":[]}\n```';
+    });
+    await page.locator('#agent-tab').click();
+    await page.waitForFunction(() => document.querySelector('#agent-shortcuts').hidden);
+    await page.locator('#agent-request').fill('Ouvre le calendrier');
+    await page.locator('#agent-propose').click();
+    await page.waitForFunction(() =>
+      /Aucune action/.test(document.querySelector('#agent-status').textContent),
+    );
+    const winPrompt = (await app.evaluate(() => global.requests.at(-1))).messages[0].content;
+    assert.match(winPrompt, /ordinateur \(Windows\)/);
+    assert.doesNotMatch(winPrompt, /run_shortcut/);
+    await page.locator('#agent-close').click();
+    await app.evaluate(() => delete global.agentPlatform);
     await app.evaluate(() => delete global.chatReply);
 
     assert.deepEqual(errors, []);
     console.log(
-      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), Agir (plan vérifié, accord, journal, Raccourcis cochés), aucune erreur JS.',
+      'PASS fonctions: modèle mémorisé, contexte du Modelfile, renommage, réglages appliqués, comparaison avec mesures et notes, série de questions, vue d’ensemble, export CSV, ancien format, suppression, benchmark (notation à l’aveugle, import de notes, accord, export SVG, répétitions, conditions), pause et reprise, tâches, mémoire par projet, départ programmé (Mac éveillé, annulation), compétences (menu, appel /nom, suggestions, nouvelle compétence), fichiers joints (consignes, portrait des données, glisser-déposer, effacement), photos (refus sans vision, envoi, effacement), métier Santé (anonymisation, réponse en clair), actions sur fichiers (dossier autorisé, plan vérifié, application, journal, annulation), refonte (régénérer, modifier, épingler, palette ⌘K, styles de réponse, demande depuis l’accueil, citations numérotées, projet par objectif, livrables avec versions, recherche par le sens, preuve locale, Benchmark simplifié, panneau à onglets), Agir (plan vérifié, accord, journal, Raccourcis cochés, fenêtre sous Windows), aucune erreur JS.',
     );
   } finally {
     await app?.close();

@@ -369,8 +369,9 @@ async function renderAgentJournal() {
         timeStyle: 'short',
       });
       const what = document.createElement('span');
-      const action = checkAgentAction(entry.action || {}).action;
-      what.textContent = `${action ? describeAgentAction(action, isEnglish() ? 'en' : 'fr') : '?'}${entry.ok ? '' : ` — ${entry.error}`}`;
+      // Étape de pilotage (étape 3) : phrase enregistrée telle quelle.
+      const action = entry.text ? null : checkAgentAction(entry.action || {}).action;
+      what.textContent = `${entry.text || (action ? describeAgentAction(action, isEnglish() ? 'en' : 'fr') : '?')}${entry.ok ? '' : ` — ${entry.error}`}`;
       li.append(when, what);
       return li;
     }),

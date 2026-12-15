@@ -106,6 +106,39 @@
             <button id="agent-run-all" type="button" class="primary" hidden>Tout faire</button>
           </div>
         </section>
+        <details id="agent-ui" class="agent-journal agent-ui">
+          <summary>Piloter une application (expérimental)</summary>
+          <p class="muted">
+            Localia lit les boutons et les champs d’une fenêtre et propose une action à la fois,
+            avec l’objectif écrit ci-dessus ; vous validez chaque étape. Échap arrête tout. Les
+            terminaux, les mots de passe et les réglages du système ne sont jamais pilotés.
+          </p>
+          <label class="agent-ui-toggle"
+            ><input id="agent-ui-enabled" type="checkbox" /> Activer le pilotage des
+            applications</label
+          >
+          <div id="agent-ui-access" class="agent-ui-access" hidden>
+            <p>
+              macOS doit autoriser Localia dans Accessibilité pour lire les fenêtres et cliquer à
+              votre place. La fenêtre du système va s’ouvrir : activez Localia, puis revenez ici.
+            </p>
+            <div class="input-row">
+              <button id="agent-ui-grant" type="button" class="primary">
+                Ouvrir l’autorisation</button
+              ><button id="agent-ui-recheck" type="button">J’ai autorisé Localia</button>
+            </div>
+          </div>
+          <div id="agent-ui-controls" class="input-row agent-actions-row" hidden>
+            <label for="agent-ui-app" class="muted">Application</label>
+            <select id="agent-ui-app"></select
+            ><button id="agent-ui-refresh" type="button" aria-label="Actualiser la liste">
+              <i data-icon="refresh"></i></button
+            ><button id="agent-ui-start" type="button" class="primary">Piloter</button
+            ><button id="agent-ui-stop" type="button" hidden>Arrêter (Échap)</button>
+          </div>
+          <ol id="agent-ui-steps" class="agent-steps"></ol>
+          <p id="agent-ui-status" class="muted" role="status"></p>
+        </details>
         <details id="agent-shortcuts" class="agent-journal agent-shortcuts">
           <summary>Raccourcis macOS</summary>
           <p id="agent-shortcuts-intro-mac" class="muted">
@@ -1946,6 +1979,8 @@
     <script src="dictation-view.js"></script>
     <script src="agent-actions.js"></script>
     <script src="agent-view.js"></script>
+    <script src="agent-ui.js"></script>
+    <script src="agent-ui-view.js"></script>
     <script src="updates-view.js"></script>
     <script src="palette.js"></script>
     <script src="start.js"></script>

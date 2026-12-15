@@ -14,6 +14,105 @@ const {
 const MAX_SHORTCUT_OUTPUT = 4000;
 const system = require('./agent-system.cjs');
 const SYSTEMS = ['darwin', 'win32', 'linux'];
+const { uiBlocked, cleanUiRead, UI_MAX_ELEMENTS } = require('./agent-ui.js');
+
+// Étape 3 : scripts JXA fixes (osascript -l JavaScript), valeurs passées en arguments.
+// Applications ouvertes avec une fenêtre (pas les processus d'arrière-plan).
+const UI_LIST_APPS = `function run() {
+  const se = Application('System Events');
+  return JSON.stringify(se.applicationProcesses.whose({ backgroundOnly: false }).name());
+}`;
+// Éléments de la première fenêtre : rôle, nom, description, valeur (jamais celle d'un champ de
+// mot de passe), chemin d'indices depuis la fenêtre.
+const UI_READ = `function run(argv) {
+  const max = Number(argv[1]);
+  const se = Application('System Events');
+  const procs = se.applicationProcesses.whose({ name: argv[0] });
+  if (!procs.length) throw new Error('APP_NOT_RUNNING');
+  const wins = procs[0].windows();
+  if (!wins.length) return JSON.stringify({ window: '', elements: [] });
+  const win = wins[0];
+  const keep = ['AXButton', 'AXTextField', 'AXTextArea', 'AXSearchField', 'AXComboBox', 'AXCheckBox',
+    'AXRadioButton', 'AXPopUpButton', 'AXMenuButton', 'AXMenuItem', 'AXLink', 'AXTab', 'AXRow',
+    'AXCell', 'AXStaticText', 'AXSecureTextField', 'AXDisclosureTriangle', 'AXSlider'];
+  const out = [];
+  const get = (f) => { try { const v = f(); return v == null ? '' : v; } catch (e) { return ''; } };
+  function walk(el, path, depth) {
+    if (out.length >= max || depth > 9) return;
+    let kids = [];
+    try { kids = el.uiElements(); } catch (e) { return; }
+    for (let i = 0; i < kids.length && out.length < max; i++) {
+      const k = kids[i];
+      const p = path.concat(i + 1);
+      const role = String(get(() => k.role()));
+      if (keep.indexOf(role) >= 0) {
+        const name = String(get(() => k.name()));
+        const desc = String(get(() => k.description()));
+        const value = role === 'AXSecureTextField' ? '' : String(get(() => k.value()));
+        const enabled = get(() => k.enabled()) !== false;
+        if (role !== 'AXStaticText' || name || value)
+          out.push({ path: p, role: role, name: name, desc: desc, value: value, enabled: enabled });
+      }
+      walk(k, p, depth + 1);
+    }
+  }
+  walk(win, [], 0);
+  return JSON.stringify({ window: String(get(() => win.name())), elements: out });
+}`;
+// Action sur un élément : l'application passe au premier plan, l'élément est retrouvé par son
+// chemin et doit avoir encore le même rôle et le même nom, sinon rien n'est fait.
+const UI_ACT = `function run(argv) {
+  const [app, action, pathText, role, name, text] = argv;
+  const se = Application('System Events');
+  const procs = se.applicationProcesses.whose({ name: app });
+  if (!procs.length) throw new Error('APP_NOT_RUNNING');
+  const proc = procs[0];
+  proc.frontmost = true;
+  delay(0.2);
+  const keys = { return: 36, tab: 48, escape: 53, space: 49, up: 126, down: 125, left: 123, right: 124 };
+  if (action === 'press') { se.keyCode(keys[text]); return 'ok'; }
+  let el = proc.windows[0];
+  for (const i of JSON.parse(pathText)) el = el.uiElements[i - 1];
+  let actual = '';
+  let actualName = '';
+  try { actual = el.role(); actualName = el.name() || ''; } catch (e) { throw new Error('ELEMENT_GONE'); }
+  if (actual !== role || String(actualName) !== name) throw new Error('ELEMENT_CHANGED');
+  if (actual === 'AXSecureTextField') throw new Error('SECURE_FIELD');
+  if (action === 'click') {
+    try { el.actions['AXPress'].perform(); } catch (e) { se.click(el); }
+    return 'ok';
+  }
+  if (action === 'type') {
+    try { el.focused = true; } catch (e) {}
+    try { el.value = text; } catch (e) { se.keystroke(text); }
+    return 'ok';
+  }
+  throw new Error('UNKNOWN_ACTION');
+}`;
+const UI_ERRORS = {
+  APP_NOT_RUNNING: 'Application fermée : ouvrez-la, puis recommencez.',
+  ELEMENT_GONE: 'L’élément n’est plus dans la fenêtre : relecture nécessaire.',
+  ELEMENT_CHANGED:
+    'La fenêtre a changé depuis la lecture : rien n’a été fait, relecture nécessaire.',
+  SECURE_FIELD: 'Champ de mot de passe : Localia n’y touche jamais.',
+  NOT_CLICKABLE: 'Cet élément ne se clique pas par l’accessibilité : essayez une touche.',
+  UNKNOWN_ACTION: 'Action de pilotage inconnue.',
+  NOT_EDITABLE: 'Ce champ ne se remplit pas par l’accessibilité.',
+  ATSPI_MISSING:
+    'Pilotage sous Linux : installez python3-gi et gir1.2-atspi-2.0 (paquets de votre distribution), puis recommencez.',
+  ATSPI_UNAVAILABLE:
+    'Accessibilité du bureau indisponible : activez-la (GNOME : Réglages → Accessibilité), puis recommencez.',
+};
+function uiError(error) {
+  const text = String(error?.stderr || error?.message || error);
+  const code = Object.keys(UI_ERRORS).find((c) => text.includes(c));
+  if (code) return UI_ERRORS[code];
+  if (/-1719|-25211|assistive|accessibilit/i.test(text))
+    return 'macOS n’a pas autorisé Localia à utiliser l’accessibilité : Réglages Système → Confidentialité et sécurité → Accessibilité → Localia.';
+  if (/-1743|not authori[sz]ed|n’est pas autorisé|not allowed/i.test(text))
+    return 'macOS n’a pas autorisé Localia à piloter « Événements système » : Réglages Système → Confidentialité et sécurité → Automatisation → Localia.';
+  return text.split('\n')[0].slice(0, 300) || 'Échec de l’action.';
+}
 
 // Date passée en arguments : année, mois, jour, heure, minute (indépendant de la langue du Mac).
 const DATE_SETTER = `
@@ -330,6 +429,76 @@ function createAgent({
     }
   }
 
+  // --- Étape 3 : pilotage d'une application ---
+  const osa = (script, args, options) =>
+    run('osascript', ['-l', 'JavaScript', '-e', script, ...args], options);
+  // Windows : UI Automation par PowerShell, valeurs en variables d'environnement.
+  const uia = (script, values, options = {}) =>
+    run('powershell.exe', system.encodedPowerShell(script), {
+      timeout: 60000,
+      ...options,
+      env: { ...process.env, ...values },
+    });
+  // Linux : AT-SPI par un script Python fixe, mode et valeurs en variables d'environnement.
+  const atspi = (mode, values = {}) =>
+    run('python3', ['-c', system.UI_LINUX_SCRIPT], {
+      timeout: 60000,
+      env: { ...process.env, ...values, LOCALIA_MODE: mode },
+    });
+  const uiSupported = () => SYSTEMS.includes(sys());
+  const UI_UNSUPPORTED = 'Le pilotage des applications n’est pas disponible sur ce système.';
+  async function uiApps() {
+    if (!uiSupported()) return [];
+    try {
+      const { stdout } = isMac()
+        ? await osa(UI_LIST_APPS, [])
+        : sys() === 'win32'
+          ? await uia(system.UI_WINDOWS_LIST, {})
+          : await atspi('list');
+      return [...new Set(JSON.parse(stdout))].filter((n) => n && !uiBlocked(n)).sort();
+    } catch (error) {
+      throw new Error(uiError(error));
+    }
+  }
+  async function uiRead(app) {
+    if (!uiSupported()) throw new Error(UI_UNSUPPORTED);
+    if (uiBlocked(app)) throw new Error(`Localia ne pilote pas « ${app} ».`);
+    const values = { LOCALIA_APP: app, LOCALIA_MAX: String(UI_MAX_ELEMENTS) };
+    try {
+      const { stdout } = isMac()
+        ? await osa(UI_READ, [app, String(UI_MAX_ELEMENTS)], { timeout: 60000 })
+        : await (sys() === 'win32' ? uia(system.UI_WINDOWS_READ, values) : atspi('read', values));
+      return cleanUiRead(stdout);
+    } catch (error) {
+      throw new Error(uiError(error));
+    }
+  }
+  // step : étape vérifiée par parseUiStep (élément pris dans la dernière lecture).
+  async function uiAct(app, step) {
+    if (!uiSupported()) throw new Error(UI_UNSUPPORTED);
+    if (uiBlocked(app)) throw new Error(`Localia ne pilote pas « ${app} ».`);
+    const t = step.target;
+    const args =
+      step.action === 'press'
+        ? [app, 'press', '[]', '', '', step.key]
+        : [app, step.action, JSON.stringify(t.path), t.role, t.name, step.text || ''];
+    try {
+      const values = {
+        LOCALIA_APP: app,
+        LOCALIA_ACTION: args[1],
+        LOCALIA_PATH: args[2],
+        LOCALIA_ROLE: args[3],
+        LOCALIA_NAME: args[4],
+        LOCALIA_TEXT: args[5],
+      };
+      if (isMac()) await osa(UI_ACT, args);
+      else if (sys() === 'win32') await uia(system.UI_WINDOWS_ACT, values);
+      else await atspi('act', values);
+    } catch (error) {
+      throw new Error(uiError(error));
+    }
+  }
+
   // Exécute une action (revérifiée ici : l'interface n'est pas crue sur parole).
   // allowed : raccourcis cochés par l'utilisateur ({ name, id }).
   async function execute(raw, { allowed = [] } = {}) {
@@ -367,7 +536,10 @@ function createAgent({
     openFile,
     listShortcuts,
     addScript,
+    uiApps,
+    uiRead,
+    uiAct,
   };
 }
 
-module.exports = { createAgent, scriptArgs, SCRIPTS };
+module.exports = { createAgent, scriptArgs, SCRIPTS, UI_LIST_APPS, UI_READ, UI_ACT };

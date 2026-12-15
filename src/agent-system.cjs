@@ -351,7 +351,276 @@ const scriptCommand = (platform, file) =>
     ? ['powershell.exe', [...POWERSHELL_ARGS, SCRIPT_WINDOWS_RUN], { LOCALIA_SCRIPT_FILE: file }]
     : ['bash', [file], {}];
 
+// --- Pilotage d'une application sous Windows (UI Automation, expérimental) ---
+// Scripts fixes, envoyés encodés (-EncodedCommand) : aucune valeur n'est insérée dans le code,
+// tout passe par des variables d'environnement LOCALIA_*. Les rôles de UI Automation sont
+// traduits dans ceux de macOS (AXButton…) : le reste de Localia ne voit qu'un seul vocabulaire.
+const UI_WINDOWS_PRELUDE = `$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+# Fournisseurs côté client : description des contrôles Win32 classiques (champs, listes…).
+try {
+  Add-Type -AssemblyName UIAutomationClientsideProviders
+  [Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly([UIAutomationClientsideProviders.UIAutomationClientSideProviders].Assembly.GetName())
+} catch {}
+$roles = @{ Button = 'AXButton'; Edit = 'AXTextField'; Document = 'AXTextArea'; ComboBox = 'AXComboBox';
+  CheckBox = 'AXCheckBox'; RadioButton = 'AXRadioButton'; SplitButton = 'AXMenuButton';
+  MenuItem = 'AXMenuItem'; Hyperlink = 'AXLink'; TabItem = 'AXTab'; ListItem = 'AXRow';
+  TreeItem = 'AXRow'; DataItem = 'AXCell'; Text = 'AXStaticText'; Slider = 'AXSlider' }
+$walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+function Get-Role($el) {
+  $c = $el.Current
+  if ($c.IsPassword) { return 'AXSecureTextField' }
+  $role = $roles[($c.ControlType.ProgrammaticName -replace '^ControlType\\.', '')]
+  if ($role) { return $role }
+  # Contrôle classique mal décrit (ex. champ « Edit » vu comme « Pane ») : modifiable = champ.
+  $vp = $null
+  if ($el.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$vp) -and -not $vp.Current.IsReadOnly) { return 'AXTextArea' }
+  return $null
+}
+function Get-Window {
+  $p = Get-Process | Where-Object { $_.ProcessName -eq $env:LOCALIA_APP -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+  if ($null -eq $p) { throw 'APP_NOT_RUNNING' }
+  return [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+}
+`;
+// Applications ouvertes avec une fenêtre (nom du processus).
+const UI_WINDOWS_LIST = `${UI_WINDOWS_PRELUDE}
+$names = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } | ForEach-Object { $_.ProcessName } | Sort-Object -Unique)
+ConvertTo-Json -InputObject $names -Compress`;
+// Éléments de la fenêtre principale : rôle, nom, aide, valeur (jamais celle d'un mot de passe),
+// chemin d'indices depuis la fenêtre.
+const UI_WINDOWS_READ = `${UI_WINDOWS_PRELUDE}
+$max = [int]$env:LOCALIA_MAX
+$out = New-Object System.Collections.ArrayList
+function Read-Children($el, $path, $depth) {
+  if ($out.Count -ge $max -or $depth -gt 9) { return }
+  $i = 0
+  $k = $walker.GetFirstChild($el)
+  while ($null -ne $k -and $out.Count -lt $max) {
+    $i++
+    $p = @($path) + $i
+    $role = Get-Role $k
+    if ($role) {
+      $name = [string]$k.Current.Name
+      $value = ''
+      $vp = $null
+      if ($role -ne 'AXSecureTextField' -and $k.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { $value = [string]$vp.Current.Value }
+      if ($role -ne 'AXStaticText' -or $name -or $value) {
+        [void]$out.Add([ordered]@{ path = $p; role = $role; name = $name; desc = [string]$k.Current.HelpText; value = $value; enabled = [bool]$k.Current.IsEnabled })
+      }
+    }
+    Read-Children $k $p ($depth + 1)
+    $k = $walker.GetNextSibling($k)
+  }
+}
+$win = Get-Window
+Read-Children $win @() 0
+ConvertTo-Json -InputObject ([ordered]@{ window = [string]$win.Current.Name; elements = $out }) -Depth 6 -Compress`;
+// Action : l'élément est retrouvé par son chemin et doit avoir encore le même rôle et le même
+// nom, sinon rien n'est fait.
+const UI_WINDOWS_ACT = `${UI_WINDOWS_PRELUDE}
+Add-Type -AssemblyName System.Windows.Forms
+$win = Get-Window
+try { $win.SetFocus() } catch {}
+Start-Sleep -Milliseconds 200
+if ($env:LOCALIA_ACTION -eq 'press') {
+  $keys = @{ return = '{ENTER}'; tab = '{TAB}'; escape = '{ESC}'; space = ' '; up = '{UP}'; down = '{DOWN}'; left = '{LEFT}'; right = '{RIGHT}' }
+  if (-not $keys.ContainsKey($env:LOCALIA_TEXT)) { throw 'UNKNOWN_ACTION' }
+  [System.Windows.Forms.SendKeys]::SendWait($keys[$env:LOCALIA_TEXT])
+  'ok'
+  return
+}
+$el = $win
+foreach ($i in @(ConvertFrom-Json $env:LOCALIA_PATH)) {
+  $k = $walker.GetFirstChild($el)
+  for ($j = 1; $j -lt $i -and $null -ne $k; $j++) { $k = $walker.GetNextSibling($k) }
+  if ($null -eq $k) { throw 'ELEMENT_GONE' }
+  $el = $k
+}
+if ((Get-Role $el) -cne $env:LOCALIA_ROLE -or [string]$el.Current.Name -cne $env:LOCALIA_NAME) { throw 'ELEMENT_CHANGED' }
+if ($el.Current.IsPassword) { throw 'SECURE_FIELD' }
+$p = $null
+if ($env:LOCALIA_ACTION -eq 'click') {
+  if ($el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke() }
+  elseif ($el.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $p.Toggle() }
+  elseif ($el.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $p.Select() }
+  elseif ($el.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$p)) { $p.Expand() }
+  else { throw 'NOT_CLICKABLE' }
+  'ok'
+  return
+}
+if ($env:LOCALIA_ACTION -eq 'type') {
+  if ($el.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$p) -and -not $p.Current.IsReadOnly) {
+    $p.SetValue($env:LOCALIA_TEXT)
+  } else {
+    # Sans ValuePattern : focus, tout sélectionner, frappe du texte (caractères spéciaux protégés).
+    $el.SetFocus()
+    $text = [regex]::Replace($env:LOCALIA_TEXT, '[+^%~(){}\\[\\]]', '{$0}') -replace '\\r?\\n', '{ENTER}'
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait($text)
+  }
+  'ok'
+  return
+}
+throw 'UNKNOWN_ACTION'`;
+// Arguments de powershell.exe pour un script encodé (UTF-16LE en base64).
+const encodedPowerShell = (script) => [
+  '-NoProfile',
+  '-NonInteractive',
+  '-ExecutionPolicy',
+  'Bypass',
+  '-EncodedCommand',
+  Buffer.from(script, 'utf16le').toString('base64'),
+];
+
+// --- Pilotage d'une application sous Linux (AT-SPI, expérimental) ---
+// Script Python fixe (python3-gi, Atspi), mode et valeurs en variables d'environnement. Mêmes
+// rôles que macOS ; codes d'erreur sur la sortie d'erreur.
+const UI_LINUX_SCRIPT = `import json, os, sys
+def fail(code):
+    sys.stderr.write(code)
+    sys.exit(1)
+try:
+    import gi
+    gi.require_version('Atspi', '2.0')
+    from gi.repository import Atspi
+except Exception:
+    fail('ATSPI_MISSING')
+ROLES = {'push button': 'AXButton', 'toggle button': 'AXCheckBox', 'check box': 'AXCheckBox',
+    'radio button': 'AXRadioButton', 'combo box': 'AXComboBox', 'menu item': 'AXMenuItem',
+    'check menu item': 'AXMenuItem', 'radio menu item': 'AXMenuItem', 'menu': 'AXMenuButton',
+    'link': 'AXLink', 'page tab': 'AXTab', 'list item': 'AXRow', 'tree item': 'AXRow',
+    'table cell': 'AXCell', 'label': 'AXStaticText', 'static': 'AXStaticText',
+    'password text': 'AXSecureTextField', 'entry': 'AXTextField', 'spin button': 'AXTextField',
+    'text': 'AXTextArea', 'slider': 'AXSlider'}
+def state(acc, kind):
+    try:
+        return acc.get_state_set().contains(kind)
+    except Exception:
+        return False
+def role(acc):
+    try:
+        r = ROLES.get(acc.get_role_name())
+    except Exception:
+        return None
+    if r == 'AXTextArea' and state(acc, Atspi.StateType.SINGLE_LINE):
+        r = 'AXTextField'
+    return r
+def name(acc):
+    try:
+        return acc.get_name() or ''
+    except Exception:
+        return ''
+def value(acc):
+    try:
+        t = acc.get_text_iface()
+        if t is not None:
+            return t.get_text(0, -1) or ''
+    except Exception:
+        pass
+    try:
+        v = acc.get_value_iface()
+        if v is not None:
+            return str(v.get_current_value())
+    except Exception:
+        pass
+    return ''
+def children(acc):
+    try:
+        n = acc.get_child_count()
+    except Exception:
+        return []
+    return [acc.get_child_at_index(i) for i in range(n)]
+def apps():
+    try:
+        desktop = Atspi.get_desktop(0)
+    except Exception:
+        fail('ATSPI_UNAVAILABLE')
+    return [a for a in children(desktop) if a is not None and name(a) and children(a)]
+def window():
+    app = next((a for a in apps() if name(a) == os.environ.get('LOCALIA_APP')), None)
+    if app is None:
+        fail('APP_NOT_RUNNING')
+    wins = [w for w in children(app) if w is not None]
+    if not wins:
+        fail('APP_NOT_RUNNING')
+    return next((w for w in wins if state(w, Atspi.StateType.ACTIVE)), wins[0])
+mode = os.environ.get('LOCALIA_MODE')
+if mode == 'list':
+    print(json.dumps(sorted(set(name(a) for a in apps()))))
+elif mode == 'read':
+    limit = int(os.environ.get('LOCALIA_MAX', '150'))
+    out = []
+    def walk(acc, path, depth):
+        if len(out) >= limit or depth > 14:
+            return
+        for i, k in enumerate(children(acc)):
+            if len(out) >= limit:
+                return
+            if k is None:
+                continue
+            p = path + [i + 1]
+            r = role(k)
+            if r and state(k, Atspi.StateType.SHOWING):
+                n = name(k)
+                v = '' if r == 'AXSecureTextField' else value(k)
+                if r != 'AXStaticText' or n or v:
+                    out.append({'path': p, 'role': r, 'name': n, 'desc': '', 'value': v,
+                        'enabled': state(k, Atspi.StateType.ENABLED) or state(k, Atspi.StateType.SENSITIVE)})
+            walk(k, p, depth + 1)
+    w = window()
+    walk(w, [], 0)
+    print(json.dumps({'window': name(w), 'elements': out}))
+elif mode == 'act':
+    action = os.environ.get('LOCALIA_ACTION')
+    w = window()
+    if action == 'press':
+        keys = {'return': 0xff0d, 'tab': 0xff09, 'escape': 0xff1b, 'space': 0x20, 'up': 0xff52,
+            'down': 0xff54, 'left': 0xff51, 'right': 0xff53}
+        key = keys.get(os.environ.get('LOCALIA_TEXT'))
+        if key is None:
+            fail('UNKNOWN_ACTION')
+        Atspi.generate_keyboard_event(key, None, Atspi.KeySynthType.SYM)
+        print('ok')
+        sys.exit(0)
+    el = w
+    for i in json.loads(os.environ.get('LOCALIA_PATH', '[]')):
+        kids = children(el)
+        if i < 1 or i > len(kids) or kids[i - 1] is None:
+            fail('ELEMENT_GONE')
+        el = kids[i - 1]
+    if role(el) != os.environ.get('LOCALIA_ROLE') or name(el) != os.environ.get('LOCALIA_NAME'):
+        fail('ELEMENT_CHANGED')
+    if role(el) == 'AXSecureTextField':
+        fail('SECURE_FIELD')
+    if action == 'click':
+        a = el.get_action_iface()
+        count = a.get_n_actions() if a is not None else 0
+        if not count:
+            fail('NOT_CLICKABLE')
+        names = [a.get_action_name(i) for i in range(count)]
+        pick = next((names.index(x) for x in ('click', 'press', 'activate', 'toggle', 'jump') if x in names), 0)
+        a.do_action(pick)
+    elif action == 'type':
+        e = el.get_editable_text_iface()
+        if e is None:
+            fail('NOT_EDITABLE')
+        e.set_text_contents(os.environ.get('LOCALIA_TEXT', ''))
+    else:
+        fail('UNKNOWN_ACTION')
+    print('ok')
+else:
+    fail('UNKNOWN_ACTION')
+`;
+
 module.exports = {
+  UI_LINUX_SCRIPT,
+  UI_WINDOWS_PRELUDE,
+  UI_WINDOWS_LIST,
+  UI_WINDOWS_READ,
+  UI_WINDOWS_ACT,
+  encodedPowerShell,
   SCRIPT_EXTENSIONS,
   listScripts,
   addScript,

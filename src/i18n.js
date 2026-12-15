@@ -1581,6 +1581,36 @@ const EN = {
     'Add your scripts, then tick those Localia may propose. Localia keeps a copy of each added script: changing the original does not change the action. A script can do anything: it only ever runs after your click, never on its own. The request text is passed to it in the LOCALIA_INPUT variable.',
   'Ajouter un script…': 'Add a script…',
   'Aucune action personnalisée : ajoutez un script.': 'No custom action: add a script.',
+  'Piloter une application (expérimental)': 'Control an app (experimental)',
+  'Localia lit les boutons et les champs d’une fenêtre et propose une action à la fois, avec l’objectif écrit ci-dessus ; vous validez chaque étape. Échap arrête tout. Les terminaux, les mots de passe et les réglages du système ne sont jamais pilotés.':
+    'Localia reads the buttons and fields of a window and proposes one action at a time, using the goal written above; you approve each step. Esc stops everything. Terminals, passwords and system settings are never controlled.',
+  'Activer le pilotage des applications': 'Turn on app control',
+  'macOS doit autoriser Localia dans Accessibilité pour lire les fenêtres et cliquer à votre place. La fenêtre du système va s’ouvrir : activez Localia, puis revenez ici.':
+    'macOS must allow Localia in Accessibility to read windows and click for you. The system window will open: turn Localia on, then come back here.',
+  'Ouvrir l’autorisation': 'Open the permission',
+  'J’ai autorisé Localia': 'I allowed Localia',
+  Application: 'App',
+  'Actualiser la liste': 'Refresh the list',
+  Piloter: 'Control',
+  'Arrêter (Échap)': 'Stop (Esc)',
+  'Action sensible : vérifiez': 'Sensitive action: check',
+  'Pilotage arrêté.': 'Control stopped.',
+  'Lecture de la fenêtre et choix de l’étape suivante…':
+    'Reading the window and choosing the next step…',
+  'Étape refusée par Localia': 'Step refused by Localia',
+  'Le modèle n’a pas proposé d’étape utilisable. Reformulez l’objectif ou essayez un autre modèle.':
+    'The model did not propose a usable step. Rephrase the goal or try another model.',
+  'Objectif atteint, d’après le modèle : vérifiez dans l’application.':
+    'Goal reached, according to the model: check in the app.',
+  'Le modèle a besoin de vous : précisez l’objectif, puis relancez.':
+    'The model needs you: clarify the goal, then start again.',
+  '{n} éléments lus dans la fenêtre. Validez l’étape, ou Échap pour arrêter.':
+    '{n} elements read in the window. Approve the step, or Esc to stop.',
+  'Pilotage arrêté après une erreur.': 'Control stopped after an error.',
+  'Pas encore autorisé : activez Localia dans Réglages Système → Confidentialité et sécurité → Accessibilité.':
+    'Not allowed yet: turn Localia on in System Settings → Privacy & Security → Accessibility.',
+  'Écrivez d’abord l’objectif dans le champ du haut.': 'First write the goal in the field above.',
+  'Choisissez une application et un modèle.': 'Choose an app and a model.',
   'Cochez les Raccourcis que Localia peut proposer. Un raccourci peut tout faire : il est toujours lancé après votre clic, jamais tout seul.':
     'Tick the Shortcuts Localia may propose. A shortcut can do anything: it only ever runs after your click, never on its own.',
   'Aucun raccourci dans l’app Raccourcis. Créez-en un, puis rouvrez cette fenêtre.':

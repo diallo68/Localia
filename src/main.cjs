@@ -2061,6 +2061,7 @@ handle('run', async (kind, payload) => {
               partial: context.partial,
               missing: context.missing,
               focus: context.focus,
+              lexicon: context.lexicon,
               insufficient: context.insufficient,
               semantic: Boolean(scores),
             },
@@ -2072,6 +2073,7 @@ handle('run', async (kind, payload) => {
         const doc = await loadDocument(documentsPath(), payload.documentId, documentCodec);
         const context = documentMessages(doc, messages, system, {
           numCtx,
+          lang: appSettings.lang,
           numPredict: modelSettings.options?.num_predict,
           // Demande de résumé : résumé, introduction et conclusions du document en priorité.
           summary:

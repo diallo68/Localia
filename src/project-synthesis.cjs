@@ -5,6 +5,7 @@
 // fiches de tous les documents sont ensuite transmises ensemble pour la réponse.
 // Une fiche est gardée (par document et par modèle) : elle n'est rédigée qu'une fois.
 const { documentContext } = require('./documents.cjs');
+const { lexiconBlock } = require('./lexicon.cjs');
 
 const normalize = (text) =>
   String(text || '')
@@ -58,7 +59,8 @@ function ficheMessages(doc, budget, lang = 'fr') {
     pages: extract.pages,
     messages: [
       { role: 'system', content: instruction },
-      { role: 'user', content: extract.text },
+      // Article en anglais : traduction des termes techniques, pour une fiche sans contresens.
+      { role: 'user', content: extract.text + lexiconBlock(extract.text, lang) },
     ],
   };
 }

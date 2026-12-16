@@ -323,7 +323,22 @@ function history() {
     $('history').append(row);
   }
 }
-const toHtml = createMarkdown(window.markdownit);
+const toHtml = createMarkdown(window.markdownit, window.katex);
+// Formules mises en page par KaTeX : remplacées le temps d'une lecture par leur version texte
+// (data-text), pour que la copie, l'écoute et l'export Word gardent un texte lisible.
+function withPlainMath(container, read) {
+  const swaps = [];
+  for (const math of container.querySelectorAll('.math-katex')) {
+    const text = document.createTextNode(math.dataset.text);
+    swaps.push([math, text]);
+    math.replaceWith(text);
+  }
+  try {
+    return read();
+  } finally {
+    for (const [math, text] of swaps) text.replaceWith(math);
+  }
+}
 function showMarkdown(element, text) {
   element.innerHTML = toHtml(text);
   for (const link of element.querySelectorAll('a')) {
@@ -352,6 +367,13 @@ function answerHtml(content) {
   for (const button of clone.querySelectorAll('.code-copy')) button.remove();
   for (const chip of clone.querySelectorAll('.citation'))
     chip.replaceWith(` [${chip.dataset.raw}]`);
+  // PDF : formules en texte, comme avant KaTeX (le PDF n'a ni ses styles ni ses polices).
+  for (const math of clone.querySelectorAll('.math-katex')) {
+    const span = document.createElement('span');
+    span.className = math.classList.contains('math-display') ? 'math math-display' : 'math';
+    span.textContent = math.dataset.text;
+    math.replaceWith(span);
+  }
   return clone.innerHTML;
 }
 const formatNumber = (v) =>
@@ -756,7 +778,7 @@ function statsText(stats) {
 function answerActions(message, question, content, last) {
   const bar = element('div', 'answer-actions');
   iconAction(bar, 'copy', 'Copier', async (button) => {
-    await navigator.clipboard.writeText(content.innerText.trim());
+    await navigator.clipboard.writeText(withPlainMath(content, () => content.innerText.trim()));
     button.classList.add('done');
     button.innerHTML = iconSvg('check');
     labelButton(button, 'Copié');
@@ -767,7 +789,12 @@ function answerActions(message, question, content, last) {
     }, 1500);
   });
   if ('speechSynthesis' in window)
-    iconAction(bar, 'speaker', 'Écouter', (button) => speak(button, content.innerText));
+    iconAction(bar, 'speaker', 'Écouter', (button) =>
+      speak(
+        button,
+        withPlainMath(content, () => content.innerText),
+      ),
+    );
   if (last && canResend(question))
     iconAction(bar, 'retry', 'Régénérer la réponse', () => resend(question.content, 2));
   // Export : un menu, deux formats.
@@ -785,7 +812,7 @@ function answerActions(message, question, content, last) {
     const saved = await window.localia.exportDocx({
       title: current?.title || 'Réponse de Localia',
       question: question?.role === 'user' ? question.content : '',
-      blocks: answerBlocks(content),
+      blocks: withPlainMath(content, () => answerBlocks(content)),
       model: message.model || current?.model || '',
     });
     if (saved) notice(`${tr('Réponse enregistrée :')} ${saved}`);

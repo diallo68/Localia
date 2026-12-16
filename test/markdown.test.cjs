@@ -80,3 +80,31 @@ test('beaucoup de « \\( » sans fermeture : rendu rapide', () => {
   // d'intégration continue sont parfois lentes (2,4 s observées sur macOS Intel).
   assert.ok(performance.now() - start < 5000);
 });
+
+test('KaTeX : formules mises en page, version texte gardée pour la copie et les exports', () => {
+  const withKatex = createMarkdown(markdownit, require('katex'));
+  const html = withKatex(
+    "Racines : $$x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$$ et $D = D' e^{bC}$.",
+  );
+  // Fraction et racine mises en page (classes de KaTeX), formule à part centrée.
+  assert.match(html, /class="math math-katex math-display"/);
+  assert.match(html, /class="mfrac"/);
+  assert.match(html, /class="mord sqrt"/);
+  assert.match(html, /data-text="x = \(-b ± √\(b²-4ac\)\)\/2a"/);
+  assert.match(html, /role="img" aria-label="/);
+  assert.match(html, /class="math math-katex" role="img"/); // formule dans la phrase
+  // Chimie (\ce, inconnue de KaTeX) : texte lisible comme avant.
+  assert.match(withKatex('$\\ce{H2O}$'), /<span class="math">H₂O<\/span>/);
+  // LaTeX mal écrit : montré tel quel en code, sans erreur.
+  assert.match(withKatex('$$\\frac{a$$'), /<code>\$\$\\frac\{a\$\$<\/code>/);
+  // Montants : jamais des formules.
+  assert.equal(withKatex('entre 5 $ et 10 $'), '<p>entre 5 $ et 10 $</p>\n');
+});
+
+test('KaTeX : aucun lien ni HTML venu du modèle', () => {
+  const withKatex = createMarkdown(markdownit, require('katex'));
+  const html = withKatex(
+    '$\\href{javascript:alert(1)}{x}$ $$\\text{<img src=x onerror=alert(1)>}$$',
+  );
+  assert.doesNotMatch(html, /href="javascript|<img/);
+});

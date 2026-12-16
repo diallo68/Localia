@@ -803,6 +803,17 @@ footer {
   text-align: center;
   margin: 0.3em 0;
 }
+/* Formules mises en page par KaTeX : taille du texte, défilement si une formule est trop large. */
+.markdown .math-katex .katex {
+  font-size: 1.1em;
+}
+.markdown .math-katex.math-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.markdown .math-katex .katex-display {
+  margin: 0.4em 0;
+}
 .markdown pre {
   background: var(--accent-soft);
   border-radius: 8px;

@@ -5,9 +5,10 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'"
     />
     <title>Localia</title>
+    <link rel="stylesheet" href="vendor/katex/katex.min.css" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="design.css" />
   </head>
@@ -1939,6 +1940,7 @@
     </div>
     <script src="icons.js"></script>
     <script src="vendor/markdown-it.min.js"></script>
+    <script src="vendor/katex/katex.min.js"></script>
     <script src="markdown.js"></script>
     <script src="questions.js"></script>
     <script src="bench-starter.js"></script>

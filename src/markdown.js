@@ -1,12 +1,31 @@
 // Mise en forme des réponses. Chargé comme script dans l'interface et par les tests Node.
 // Le HTML écrit par le modèle est affiché comme texte ; les images ne sont pas chargées.
-function createMarkdown(markdownit) {
+// katex (facultatif) : les formules sont mises en page comme dans un article (fractions, racines,
+// indices) ; leur version texte reste attachée (data-text) pour la copie, la lecture et les exports.
+function createMarkdown(markdownit, katex = null) {
   const md = markdownit({ html: false, linkify: false, breaks: true });
   md.disable('image');
   md.inline.ruler.before('escape', 'math', mathRule);
   md.renderer.rules.math = (tokens, i) => {
     const { content, meta } = tokens[i];
     const text = latexToText(content);
+    if (katex) {
+      try {
+        const html = katex.renderToString(content, {
+          displayMode: meta.display,
+          throwOnError: true,
+          strict: false,
+          trust: false,
+          output: 'html',
+          maxSize: 20,
+          maxExpand: 200,
+        });
+        const plain = md.utils.escapeHtml(text ?? meta.source);
+        return `<span class="math math-katex${meta.display ? ' math-display' : ''}" role="img" aria-label="${plain}" data-text="${plain}">${html}</span>`;
+      } catch {
+        // Commande inconnue de KaTeX (\ce de chimie…) ou LaTeX mal écrit : version texte ci-dessous.
+      }
+    }
     // Formule trop complexe pour du texte : montrée telle quelle, en code, plutôt que déformée.
     if (text == null) return `<code>${md.utils.escapeHtml(meta.source)}</code>`;
     const kind = meta.display ? 'math math-display' : 'math';

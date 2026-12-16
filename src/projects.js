@@ -107,6 +107,7 @@ function renderProjects() {
   // Recherche dans les documents : seulement quand le projet en a.
   $('doc-search').hidden = !(project.documents || []).length;
   if (!semanticChecked && !$('doc-search').hidden) refreshSemanticState();
+  if (!$('doc-search').hidden) refreshFiches(project);
   renderDeliverables(project);
   renderProjectDocuments(project);
   showReader();
@@ -599,6 +600,55 @@ $('deliverable-delete').onclick = guard(async () => {
   project.deliverables = project.deliverables.filter((x) => x !== l);
   openDeliverableId = null;
   await persistProjects();
+});
+
+// --- Fiches de lecture (questions générales sur les documents, voir project-synthesis.cjs) -------
+// Modèle qui les rédige : un modèle plus fort peut les écrire une fois, puis elles sont gardées ;
+// « Refaire les fiches » les efface, elles sont rédigées de nouveau à la prochaine question générale.
+let ficheModels = null;
+async function refreshFiches(project) {
+  const select = $('fiche-model');
+  if (!ficheModels) {
+    const list = await window.localia.models().catch(() => []);
+    ficheModels = list.map((m) => m.name);
+    for (const m of list)
+      select.append(
+        new Option(
+          m.size ? `${m.name} (${(m.size / 1e9).toFixed(1).replace('.', ',')} Go)` : m.name,
+          m.name,
+        ),
+      );
+  }
+  // Modèle choisi mais désinstallé depuis : gardé dans la liste, signalé.
+  if (project.ficheModel && ![...select.options].some((o) => o.value === project.ficheModel))
+    select.append(new Option(`${project.ficheModel} (non installé)`, project.ficheModel));
+  select.value = project.ficheModel || '';
+  const { documents, byModel } = await window.localia
+    .projectFiches(project.id)
+    .catch(() => ({ documents: 0, byModel: {} }));
+  const kept = Object.entries(byModel);
+  $('fiche-state').textContent = kept.length
+    ? `Fiches gardées : ${kept.map(([m, n]) => `${n}/${documents} par ${m}`).join(', ')}.`
+    : 'Aucune fiche encore : elles seront rédigées à la première question générale.';
+  $('fiche-reset').hidden = !kept.length;
+}
+$('fiche-model').onchange = guard(async () => {
+  const project = projectById(openProjectId);
+  if (!project) return;
+  project.ficheModel = $('fiche-model').value || undefined;
+  await persistProjects();
+  notice(
+    project.ficheModel
+      ? `Fiches de lecture rédigées par ${project.ficheModel} à la prochaine question générale (une fois par document, puis gardées). Attention : un modèle plus grand est bien plus lent. À l’essai, un modèle de 8 milliards a mis environ 20 minutes par document sur un Mac, contre 1 minute pour Dial-bowe. Sur un ordinateur portable modeste ou un téléphone, gardez le modèle de la conversation.`
+      : 'Fiches de lecture rédigées par le modèle de la conversation.',
+  );
+});
+$('fiche-reset').onclick = guard(async () => {
+  const project = projectById(openProjectId);
+  if (!project) return;
+  await window.localia.resetProjectFiches(project.id);
+  notice('Fiches effacées : elles seront rédigées de nouveau à la prochaine question générale.');
+  await refreshFiches(project);
 });
 
 // --- Recherche dans les documents du projet : par le sens (modèle d'embeddings) ou par les mots --

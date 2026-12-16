@@ -83,6 +83,8 @@ function normalizeProjects(raw) {
       description: text(p.description, LIMITS.description, 'Description'),
       // Prochaine étape choisie par l'utilisateur (page du projet).
       nextStep: text(p.nextStep, 500, 'Prochaine étape').trim() || undefined,
+      // Modèle qui rédige les fiches de lecture (questions générales), sinon celui de la conversation.
+      ficheModel: text(p.ficheModel, 200, 'Modèle des fiches').trim() || undefined,
       objective: text(p.objective, LIMITS.objective, 'Objectif').trim(),
       dueDate,
       steps: steps.map((st) => {

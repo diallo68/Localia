@@ -1248,6 +1248,17 @@
               </button>
               <progress id="semantic-progress" max="100" hidden></progress>
             </div>
+            <div class="doc-fiches">
+              <label for="fiche-model">Fiches de lecture (questions générales) rédigées par</label>
+              <select id="fiche-model">
+                <option value="">le modèle de la conversation</option>
+              </select>
+              <span id="fiche-state" class="muted" role="status"></span>
+              <button id="fiche-reset" class="link" type="button">Refaire les fiches</button>
+              <span class="muted fiche-hint"
+                >Un modèle plus grand rédige des fiches plus justes, mais bien plus lentement.</span
+              >
+            </div>
             <ol id="doc-search-results" class="doc-search-results"></ol>
           </section>
           <h3>Notes</h3>

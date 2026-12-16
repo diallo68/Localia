@@ -1009,6 +1009,22 @@ async function projectFiches(docs, model, { numCtx, modelSettings, info, signal,
   }
   return entries;
 }
+// Fiches gardées pour les documents d'un projet (nombre par modèle), et remise à zéro : elles
+// seront rédigées de nouveau à la prochaine question générale.
+handle('project-fiches', async (projectId) => {
+  const project = await projectFor(projectId);
+  const byModel = {};
+  for (const d of project.documents) {
+    const stored = await ficheStore.load(d.id).catch(() => ({}));
+    for (const m of Object.keys(stored)) byModel[m] = (byModel[m] || 0) + 1;
+  }
+  return { documents: project.documents.length, byModel };
+});
+handle('project-fiches-reset', async (projectId) => {
+  const project = await projectFor(projectId);
+  for (const d of project.documents) await fs.rm(fichePath(d.id), { force: true });
+  return true;
+});
 async function projectSemanticScores(docs, question, model) {
   return semantic.semanticScores({
     docs,
@@ -1972,13 +1988,27 @@ handle('run', async (kind, payload) => {
           !metier?.anonymize &&
           projectSynthesis.isOverviewQuestion(question, readable, task?.id);
         if (overview) {
-          const entries = await projectFiches(readable, model, {
-            numCtx,
-            modelSettings,
-            info,
+          // Modèle des fiches choisi dans la page du projet (plus fort, rédigées une fois et
+          // gardées), sinon celui de la conversation ; s'il n'est plus installé, celui-ci.
+          let ficheModel = project.ficheModel || model;
+          let ficheInfo = info;
+          if (ficheModel !== model)
+            ficheInfo = await showModel(ficheModel).catch(() => {
+              ficheModel = model;
+              return info;
+            });
+          const ficheSettings =
+            ficheModel === model ? modelSettings : appSettings.models[ficheModel] || {};
+          const entries = await projectFiches(readable, ficheModel, {
+            numCtx: ficheModel === model ? numCtx : contextSize(ficheSettings, ficheInfo, true),
+            modelSettings: ficheSettings,
+            info: ficheInfo,
             signal: controller.signal,
             lang: appSettings.lang,
           });
+          // Modèle des fiches déchargé (Ollama) : la mémoire revient au modèle qui répond.
+          if (ficheModel !== model && entries.some((e) => e.reused === false))
+            await request('/api/generate', { model: ficheModel, keep_alive: 0 }).catch(() => null);
           const context = projectSynthesis.overviewContext(
             project,
             entries,
@@ -1990,6 +2020,9 @@ handle('run', async (kind, payload) => {
             kind: 'project-synthesis',
             data: {
               project: project.name,
+              ficheModel: ficheModel === model ? null : ficheModel,
+              requested:
+                project.ficheModel && project.ficheModel !== ficheModel ? project.ficheModel : null,
               documents: entries.map((e) => ({
                 name: e.doc.name,
                 ready: Boolean(e.fiche),

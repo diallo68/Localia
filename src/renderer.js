@@ -1986,6 +1986,10 @@ window.localia.onProgress(({ kind, data }) => {
         '.' +
         (missing.length ? ` Sans fiche : ${missing.map((d) => d.name).join(', ')}.` : '') +
         (data.unreadable ? ` ${data.unreadable} document(s) sans texte lisible.` : '') +
+        (data.ficheModel ? ` Fiches rédigées par ${data.ficheModel}.` : '') +
+        (data.requested
+          ? ` Le modèle des fiches choisi (${data.requested}) n’est plus installé : fiches rédigées par le modèle de la conversation.`
+          : '') +
         ' Pour un détail précis, posez une question qui nomme le document.',
     );
   }

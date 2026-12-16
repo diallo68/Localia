@@ -60,6 +60,7 @@ const {
   documentBudget,
 } = require('./chat.cjs');
 const projectDocs = require('./project-docs.cjs');
+const projectSynthesis = require('./project-synthesis.cjs');
 const { normalizeSettings } = require('./settings.cjs');
 const { verifyAnswer } = require('./verify.js');
 const semantic = require('./semantic.cjs');
@@ -925,6 +926,89 @@ const indexStore = {
     });
   },
 };
+// Échange avec le modèle, quel que soit son moteur (flux au format d'Ollama) ; renvoie le nom du
+// moteur hors Ollama (apple, foundry, integre), sinon null.
+async function runModel({ model, body, signal, onData }) {
+  if (appleFm.isApple(model)) {
+    await appleFm.chat({ body, signal, onData });
+    return 'apple';
+  }
+  if (foundry.isFoundry(model)) {
+    await foundry.chat({ base: await foundryBase(), model, body, signal, onData });
+    return 'foundry';
+  }
+  if (localEngine.isLocal(model)) {
+    // Moteur intégré : même format de flux qu'Ollama.
+    const entry = await localEntry(model);
+    await engine().chat({ file: entry.file, body, signal, onData });
+    return 'integre';
+  }
+  const response = await request('/api/chat', body, signal);
+  await readStream(response.body, onData);
+  return null;
+}
+// Fiches de lecture des documents de projet (project-synthesis.cjs), chiffrées comme les documents :
+// un fichier par document, une fiche par modèle.
+const fichePath = (id) => path.join(documentsPath(), 'fiches', id + '.json');
+const ficheStore = {
+  load: async (id) => JSON.parse(documentCodec.decode(await fs.readFile(fichePath(id)))),
+  save: async (id, value) => {
+    await fs.mkdir(path.dirname(fichePath(id)), { recursive: true });
+    await fs.writeFile(fichePath(id), documentCodec.encode(JSON.stringify(value)), {
+      mode: 0o600,
+    });
+  },
+};
+// Fiche de chaque document : reprise si ce modèle l'a déjà rédigée, sinon rédigée maintenant
+// (sans réflexion, 700 jetons au plus), document après document, progression envoyée.
+async function projectFiches(docs, model, { numCtx, modelSettings, info, signal, lang }) {
+  const entries = [];
+  for (const [i, doc] of docs.entries()) {
+    const stored = await ficheStore.load(doc.id).catch(() => ({}));
+    if (stored[model]?.text) {
+      entries.push({ doc, fiche: stored[model].text, reused: true });
+      continue;
+    }
+    send({ kind: 'project-fiche', data: { name: doc.name, index: i + 1, total: docs.length } });
+    const { messages } = projectSynthesis.ficheMessages(doc, documentBudget(numCtx, 700), lang);
+    const body = chatBody({
+      model,
+      messages,
+      numCtx,
+      modelSettings: { ...modelSettings, options: { ...modelSettings.options, num_predict: 700 } },
+      info,
+      keepAlive: '5m',
+    });
+    if (info?.capabilities?.includes('thinking')) body.think = false;
+    let text = '';
+    try {
+      await runModel({
+        model,
+        body,
+        signal,
+        onData: (data) => {
+          text += data.message?.content || '';
+        },
+      });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      entries.push({ doc, fiche: null, reason: `Fiche non rédigée : ${error.message}` });
+      continue;
+    }
+    if (signal.aborted) throw new Error('annulée');
+    text = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    if (text) {
+      await ficheStore.save(doc.id, { ...stored, [model]: { text, at: new Date().toISOString() } });
+      entries.push({ doc, fiche: text, reused: false });
+    } else
+      entries.push({
+        doc,
+        fiche: null,
+        reason: 'Fiche vide : ce document n’a pas pu être résumé.',
+      });
+  }
+  return entries;
+}
 async function projectSemanticScores(docs, question, model) {
   return semantic.semanticScores({
     docs,
@@ -1881,21 +1965,59 @@ handle('run', async (kind, payload) => {
             );
         const readable = loaded.filter((d) => d.pages.length);
         const question = payload.messages.at(-1)?.content || '';
+        // Question générale sur les documents (analyse, synthèse, comparaison) : une fiche de lecture
+        // par document, toutes transmises, au lieu de passages qui n'en couvrent que quelques-uns.
+        const overview =
+          kind === 'chat' &&
+          !metier?.anonymize &&
+          projectSynthesis.isOverviewQuestion(question, readable, task?.id);
+        if (overview) {
+          const entries = await projectFiches(readable, model, {
+            numCtx,
+            modelSettings,
+            info,
+            signal: controller.signal,
+            lang: appSettings.lang,
+          });
+          const context = projectSynthesis.overviewContext(
+            project,
+            entries,
+            budget,
+            appSettings.lang,
+          );
+          system = [system, context.text].filter(Boolean).join('\n\n');
+          send({
+            kind: 'project-synthesis',
+            data: {
+              project: project.name,
+              documents: entries.map((e) => ({
+                name: e.doc.name,
+                ready: Boolean(e.fiche),
+                reused: Boolean(e.reused),
+              })),
+              unreadable: loaded.length - readable.length,
+            },
+          });
+        }
         // Texte trop long pour tout envoyer : passages choisis aussi par le sens, si le modèle de
         // recherche est installé (sinon, ou en cas d'erreur, par les mots seulement).
-        const size = semantic.documentChunks(readable).reduce((n, c) => n + c.text.length + 60, 0);
+        const size = overview
+          ? 0
+          : semantic.documentChunks(readable).reduce((n, c) => n + c.text.length + 60, 0);
         let scores = null;
         const embedder = size > budget ? await embeddingModel() : null;
         if (embedder)
           scores = await projectSemanticScores(readable, question, embedder).catch(() => null);
-        const context = projectDocs.projectDocumentsContext(
-          project,
-          readable,
-          question,
-          budget,
-          appSettings.lang,
-          scores,
-        );
+        const context = overview
+          ? null
+          : projectDocs.projectDocumentsContext(
+              project,
+              readable,
+              question,
+              budget,
+              appSettings.lang,
+              scores,
+            );
         if (context) {
           system = [system, context.text].filter(Boolean).join('\n\n');
           send({
@@ -1904,6 +2026,7 @@ handle('run', async (kind, payload) => {
               project: project.name,
               used: context.used,
               partial: context.partial,
+              missing: context.missing,
               insufficient: context.insufficient,
               semantic: Boolean(scores),
             },
@@ -2030,28 +2153,14 @@ handle('run', async (kind, payload) => {
     if (chatLike && (appleFm.isApple(model) || localEngine.isLocal(model)))
       netlog.countConversation();
     step('chargement');
-    if (chatLike && appleFm.isApple(model)) {
-      used.engine = 'apple';
-      await appleFm.chat({ body, signal: controller.signal, onData });
-      if (controller.signal.aborted) throw new Error('annulée');
-    } else if (chatLike && foundry.isFoundry(model)) {
-      used.engine = 'foundry';
-      await foundry.chat({
-        base: await foundryBase(),
-        model,
-        body,
-        signal: controller.signal,
-        onData,
-      });
-      if (controller.signal.aborted) throw new Error('annulée');
-    } else if (chatLike && localEngine.isLocal(model)) {
-      // Moteur intégré : même format de flux qu'Ollama.
-      const entry = await localEntry(model);
-      used.engine = 'integre';
-      await engine().chat({ file: entry.file, body, signal: controller.signal, onData });
-      if (controller.signal.aborted) throw new Error('annulée');
+    if (chatLike) {
+      const engineName = await runModel({ model, body, signal: controller.signal, onData });
+      if (engineName) {
+        used.engine = engineName;
+        if (controller.signal.aborted) throw new Error('annulée');
+      }
     } else {
-      const response = await request(chatLike ? '/api/chat' : '/api/pull', body, controller.signal);
+      const response = await request('/api/pull', body, controller.signal);
       await readStream(response.body, onData);
     }
     if (chatLike && !sent) sent = { messages: body.messages };

@@ -1,4 +1,5 @@
 const { documentContext } = require('./documents.cjs');
+const { lexiconBlock } = require('./lexicon.cjs');
 const { KEEP_ALIVE, modelContext } = require('./settings.cjs');
 
 const KINDS = ['chat', 'compare', 'pull', 'files', 'routine', 'agent', 'agentui'];
@@ -57,7 +58,12 @@ function documentBudget(numCtx = DOCUMENT_CONTEXT_TOKENS, numPredict) {
   return Math.min(DOCUMENT_MAX_CHARS, Math.max(DOCUMENT_MIN_CHARS, chars));
 }
 
-function documentMessages(doc, messages, system, { numCtx, numPredict, summary = false } = {}) {
+function documentMessages(
+  doc,
+  messages,
+  system,
+  { numCtx, numPredict, summary = false, lang = 'fr' } = {},
+) {
   const context = documentContext(
     doc,
     messages.at(-1).content,
@@ -87,6 +93,8 @@ function documentMessages(doc, messages, system, { numCtx, numPredict, summary =
             ? `Document téléchargé depuis : ${doc.source}\n`
             : '') +
       context.text +
+      // Document en anglais, réponse en français : traduction des termes techniques (lexicon.cjs).
+      lexiconBlock(context.text, lang) +
       '\nSOURCE DOCUMENTAIRE — fin',
   };
   // Extraits (document long) : choisis selon la dernière question, donc placés juste avant elle.

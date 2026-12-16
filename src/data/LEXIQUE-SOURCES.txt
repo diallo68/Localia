@@ -1,0 +1,20 @@
+Lexique scientifique anglais → français de Localia (src/data/lexique-en-fr.json)
+
+Construit le 16 décembre 2026 à partir de deux sources libres, puis filtré (mots courants et
+expressions sans terme technique écartés ; mots seuls gardés seulement s'ils sont rares et à sens unique).
+
+- AGROVOC, thésaurus multilingue de la FAO (version du 3 décembre 2025).
+  © FAO. Contenu en anglais et en français sous licence Creative Commons Attribution 3.0 IGO
+  (CC BY 3.0 IGO) : https://creativecommons.org/licenses/by/3.0/igo/
+  Source : https://www.fao.org/agrovoc/ — entrées marquées « a ».
+
+- Wiktionnaire anglais (Wiktionary), extrait par Wiktextract (kaikki.org), décembre 2026.
+  Contributeurs de Wiktionary, licence Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0) :
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Ce lexique, qui en dérive, est diffusé sous la même licence CC BY-SA 4.0 — entrées marquées « w ».
+
+- Corrections de Localia (15 termes de physique et de météorologie absents ou trompeurs dans les deux
+  sources : couche limite, chaleur latente, rayonnement net, averse…) — entrées marquées « l ».
+
+Modifications : sélection des entrées, une seule traduction par terme, format compact
+{"terme anglais": ["traduction française", source]}.

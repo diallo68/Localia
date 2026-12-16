@@ -1974,6 +1974,9 @@ window.localia.onProgress(({ kind, data }) => {
         (data.missing?.length
           ? ` Sans extrait pour cette question : ${data.missing.join(', ')}.`
           : '') +
+        (data.lexicon
+          ? ` Lexique scientifique : ${data.lexicon} terme${data.lexicon > 1 ? 's' : ''} anglais traduit${data.lexicon > 1 ? 's' : ''} pour le modèle.`
+          : '') +
         (data.insufficient
           ? ' Aucun extrait ne contient les mots de la question : la réponse risque de manquer d’appui ; reformulez ou précisez le document.'
           : ''),

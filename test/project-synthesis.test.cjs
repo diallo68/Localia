@@ -72,6 +72,11 @@ test('contexte des fiches : tous les documents, fiche absente signalée, budget 
   ];
   const { text } = overviewContext({ name: 'etude_revues' }, entries, 4000);
   assert.match(text, /FICHES DE LECTURE/);
+  assert.match(text, /rédigées par Localia/);
+  assert.doesNotMatch(text, /fournies par l’utilisateur/);
+  // Consigne de réponse après les fiches : chaque document, puis les liens entre eux.
+  assert.match(text, /Liens entre les documents/);
+  assert.ok(text.indexOf('COMMENT RÉPONDRE') > text.indexOf('Fiche non rédigée'));
   assert.match(text, /\(3\)/);
   for (const d of docs) assert.ok(text.includes(d.name), d.name);
   assert.match(text, /angle optimal 30°/);

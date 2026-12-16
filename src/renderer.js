@@ -1941,10 +1941,27 @@ window.localia.onProgress(({ kind, data }) => {
   if (kind === 'project-documents')
     runNotice(
       `Documents du projet « ${data.project} » transmis${data.partial ? (data.semantic ? ' (passages les plus proches de la question, par le sens et par les mots)' : ' (passages les plus proches de la question)') : ''} : ${data.used.map((u) => (data.partial ? `${u.name} (${u.places.join(', ')})` : u.name)).join(', ')}.` +
+        (data.missing?.length
+          ? ` Sans extrait pour cette question : ${data.missing.join(', ')}.`
+          : '') +
         (data.insufficient
           ? ' Aucun extrait ne contient les mots de la question : la réponse risque de manquer d’appui ; reformulez ou précisez le document.'
           : ''),
     );
+  if (kind === 'project-synthesis') {
+    const ready = data.documents.filter((d) => d.ready);
+    const missing = data.documents.filter((d) => !d.ready);
+    runNotice(
+      `Question générale sur le projet « ${data.project} » : fiches de lecture de ${ready.length} document${ready.length > 1 ? 's' : ''} sur ${data.documents.length} transmises (${ready.map((d) => d.name).join(', ')})` +
+        (ready.some((d) => !d.reused)
+          ? `, dont ${ready.filter((d) => !d.reused).length} rédigée${ready.filter((d) => !d.reused).length > 1 ? 's' : ''} maintenant et gardée${ready.filter((d) => !d.reused).length > 1 ? 's' : ''} pour les prochaines questions`
+          : '') +
+        '.' +
+        (missing.length ? ` Sans fiche : ${missing.map((d) => d.name).join(', ')}.` : '') +
+        (data.unreadable ? ` ${data.unreadable} document(s) sans texte lisible.` : '') +
+        ' Pour un détail précis, posez une question qui nomme le document.',
+    );
+  }
   if (kind === 'skill') runNotice(`Compétence appliquée : ${data.name} (${data.call}).`);
   if (kind === 'anonymized')
     runNotice(
@@ -1961,6 +1978,9 @@ window.localia.onProgress(({ kind, data }) => {
       'Conversation longue : le modèle peut ne plus voir les premiers messages. Ouvrez une nouvelle conversation et rappelez les points importants si besoin.',
     );
   }
+  // Fiches de lecture en cours de rédaction (question générale sur les documents d'un projet).
+  if (kind === 'project-fiche' && reply && !reply.dataset.answer)
+    reply.textContent = `Lecture des documents du projet : fiche ${data.index} sur ${data.total} (${data.name})…`;
   // Étape réelle de la réponse en attente du premier mot.
   if (kind === 'step' && data.task === 'chat' && reply && !reply.dataset.answer) {
     const label = {

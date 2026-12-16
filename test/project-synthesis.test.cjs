@@ -125,3 +125,49 @@ test('fiche : les numéros de ligne ne sont pas des pages, français seulement',
   assert.match(fr, /uniquement en français/);
   assert.match(ficheMessages(doc, 4000, 'en').messages[0].content, /line numbers/);
 });
+
+test('passages : le document nommé reçoit toute la place, formules en premier', () => {
+  const { projectDocumentsContext } = require('../src/project-docs.cjs');
+  const fr = (n) => ({
+    number: n,
+    text: 'Les formules utilisées dans ce document de la bibliothèque. '.repeat(40),
+  });
+  const docs = [
+    {
+      id: 'a',
+      name: 'Ressources documentaires BU_UCAD.pdf',
+      type: 'pdf',
+      pages: [1, 2, 3, 4, 5].map(fr),
+    },
+    {
+      id: 'b',
+      name: 'Rutter-PredictiveModelRainfall-1977.pdf',
+      type: 'pdf',
+      pages: [
+        {
+          number: 1,
+          text: 'Abstract. A predictive model of rainfall interception in forests. '.repeat(20),
+        },
+        { number: 2, text: 'Results of the sensitivity analysis for stand height. '.repeat(25) },
+        {
+          number: 3,
+          text: 'The drainage is D = Ds exp(b(C - S))   (2)\nwith E = Ep C/S   (3)\n'.repeat(8),
+        },
+      ],
+    },
+  ];
+  const q =
+    'tu peux me donner les formules utilisées dans le document : Rutter-PredictiveModelRainfall-1977.pdf';
+  const ctx = projectDocumentsContext({ name: 'etude' }, docs, q, 1200);
+  assert.deepEqual(
+    ctx.used.map((u) => u.name),
+    ['Rutter-PredictiveModelRainfall-1977.pdf'],
+  );
+  assert.deepEqual(ctx.used[0].places, [3]);
+  assert.deepEqual(ctx.focus, ['Rutter-PredictiveModelRainfall-1977.pdf']);
+  assert.deepEqual(ctx.missing, []);
+  assert.match(ctx.text, /La question nomme « Rutter-PredictiveModelRainfall-1977\.pdf »/);
+  // Sans document nommé : tous les documents restent candidats.
+  const all = projectDocumentsContext({ name: 'etude' }, docs, 'quelles bibliothèques ?', 1200);
+  assert.equal(all.focus, null);
+});

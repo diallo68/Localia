@@ -1967,7 +1967,10 @@ window.localia.onProgress(({ kind, data }) => {
     );
   if (kind === 'project-documents')
     runNotice(
-      `Documents du projet « ${data.project} » transmis${data.partial ? (data.semantic ? ' (passages les plus proches de la question, par le sens et par les mots)' : ' (passages les plus proches de la question)') : ''} : ${data.used.map((u) => (data.partial ? `${u.name} (${u.places.join(', ')})` : u.name)).join(', ')}.` +
+      (data.focus?.length
+        ? `Document nommé dans la question : seuls ses passages sont transmis. `
+        : '') +
+        `Documents du projet « ${data.project} » transmis${data.partial ? (data.semantic ? ' (passages les plus proches de la question, par le sens et par les mots)' : ' (passages les plus proches de la question)') : ''} : ${data.used.map((u) => (data.partial ? `${u.name} (${u.places.join(', ')})` : u.name)).join(', ')}.` +
         (data.missing?.length
           ? ` Sans extrait pour cette question : ${data.missing.join(', ')}.`
           : '') +

@@ -27,10 +27,16 @@ function nameWords(name) {
     .filter((w) => w.length >= 5 && !/^\d+$/.test(w) && !/^[0-9a-f]{8,}$/.test(w));
 }
 
+// Documents cités par leur nom dans la question.
+function namedDocuments(question, docs = []) {
+  const q = normalize(question);
+  return docs.filter((d) => nameWords(d.name).some((w) => q.includes(w)));
+}
+
 function isOverviewQuestion(question, docs = [], task = null) {
   if (docs.length < 2) return false;
   const q = normalize(question);
-  const named = docs.filter((d) => nameWords(d.name).some((w) => q.includes(w)));
+  const named = namedDocuments(question, docs);
   if (named.length === 1) return false; // un seul document cité : passages de ce document
   if (task === 'synthese') return true;
   return OVERVIEW.test(q) && (ALL.test(q) || named.length > 1 || q.split(/\s+/).length <= 6);
@@ -83,4 +89,11 @@ function overviewContext(project, entries, budget, lang = 'fr') {
   return { text: head + cards.join('\n\n') + tail };
 }
 
-module.exports = { isOverviewQuestion, ficheMessages, overviewContext, nameWords };
+module.exports = {
+  isOverviewQuestion,
+  ficheMessages,
+  overviewContext,
+  nameWords,
+  namedDocuments,
+  normalize,
+};

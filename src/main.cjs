@@ -2060,6 +2060,7 @@ handle('run', async (kind, payload) => {
               used: context.used,
               partial: context.partial,
               missing: context.missing,
+              focus: context.focus,
               insufficient: context.insufficient,
               semantic: Boolean(scores),
             },

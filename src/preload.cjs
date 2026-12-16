@@ -45,6 +45,8 @@ contextBridge.exposeInMainWorld('localia', {
   privacyProofClear: () => invoke('privacy-proof-clear'),
   openDataFolder: () => invoke('open-data-folder'),
   semanticSearch: (projectId, query) => invoke('semantic-search', projectId, query),
+  projectFiches: (projectId) => invoke('project-fiches', projectId),
+  resetProjectFiches: (projectId) => invoke('project-fiches-reset', projectId),
   semanticInstall: () => invoke('semantic-install'),
   dictationStatus: () => invoke('dictation-status'),
   dictationDownload: () => invoke('dictation-download'),

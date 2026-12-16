@@ -56,12 +56,12 @@ test('question précise, ou sur un seul document : passages, pas de fiches', () 
 test('fiche : consigne sans invention, extraits du document avec leurs pages', () => {
   const { messages, pages } = ficheMessages(docs[1], 5000);
   assert.equal(messages[0].role, 'system');
-  assert.match(messages[0].content, /n’invente rien/);
+  assert.match(messages[0].content, /n’invente rien/i);
   assert.match(messages[0].content, /« p\. N »/);
   assert.match(messages[1].content, /Rutter-PredictiveModelRainfall-1977\.pdf/);
   assert.match(messages[1].content, /D = D’exp\(bC\)/);
   assert.deepEqual(pages, [3]);
-  assert.match(ficheMessages(docs[1], 5000, 'en').messages[0].content, /never invent/);
+  assert.match(ficheMessages(docs[1], 5000, 'en').messages[0].content, /never invent/i);
 });
 
 test('contexte des fiches : tous les documents, fiche absente signalée, budget tenu', () => {
@@ -99,4 +99,29 @@ test('passages : les documents sans extrait sont nommés au modèle', () => {
   const all = projectDocumentsContext({ name: 'p' }, docs, 'drainage', 100000);
   assert.deepEqual(all.missing, []);
   assert.doesNotMatch(all.text, /SANS aucun extrait/);
+});
+
+test('projet : modèle des fiches gardé, vide sinon', () => {
+  const { normalizeProjects } = require('../src/memory.js');
+  const [a, b] = normalizeProjects([
+    { id: 'p1', name: 'Revues', ficheModel: ' qwen3-8b-16k:latest ' },
+    { id: 'p2', name: 'Autre' },
+  ]);
+  assert.equal(a.ficheModel, 'qwen3-8b-16k:latest');
+  assert.equal(b.ficheModel, undefined);
+  assert.throws(() => normalizeProjects([{ id: 'p3', name: 'X', ficheModel: 3 }]), /invalide/);
+});
+
+test('fiche : les numéros de ligne ne sont pas des pages, français seulement', () => {
+  const { ficheMessages } = require('../src/project-synthesis.cjs');
+  const doc = {
+    id: 'd',
+    name: 'a.pdf',
+    type: 'pdf',
+    pages: [{ number: 2, text: '297 the mean value being 4.5' }],
+  };
+  const fr = ficheMessages(doc, 4000, 'fr').messages[0].content;
+  assert.match(fr, /numéros de ligne/);
+  assert.match(fr, /uniquement en français/);
+  assert.match(ficheMessages(doc, 4000, 'en').messages[0].content, /line numbers/);
 });
